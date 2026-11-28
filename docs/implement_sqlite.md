@@ -1,4 +1,4 @@
-# Implementazione SQLite per Nuxt + Prisma
+# Implementazione SQLite per Nuxt + Drizzle ORM
 
 **Perché SQLite?**
 - Non richiede Docker
@@ -12,7 +12,7 @@
 ## Passo 1: Installa dipendenze SQLite
 
 ```bash
-npm install @prisma/adapter-better-sqlite3 better-sqlite3
+npm install better-sqlite3
 ```
 
 **NOTA:** Se ricevi errori di build, esegui:
@@ -20,96 +20,119 @@ npm install @prisma/adapter-better-sqlite3 better-sqlite3
 npm install --build-from-source better-sqlite3
 ```
 
----
-
-## Passo 2: Modifica prisma/schema.prisma
-
-Cambia il datasource da PostgreSQL a SQLite:
-
-```prisma
-datasource db {
-  provider = "sqlite"
-  url      = "file:./dev.db"
-}
-```
-
-**IMPORTANTE:** Rimuovi completamente la riga `url` se era presente con PostgreSQL.
+`drizzle-orm` e `drizzle-kit` sono già installati.
 
 ---
 
-## Passo 3: Rimuovi prisma.config.ts
+## Passo 2: Crea lo schema SQLite
 
-SQLite non richiede `prisma.config.ts`. Rimuovilo o rinominalo:
+SQLite usa `sqlite-core` invece di `pg-core`. Crea un file separato, ad esempio `server/db/schema.sqlite.ts`:
 
-```bash
-mv prisma.config.ts prisma.config.ts.bak
-```
+```ts
+// server/db/schema.sqlite.ts
+import { sqliteTable, integer, text } from 'drizzle-orm/sqlite-core'
 
----
-
-## Passo 4: Modifica server/lib/prisma.ts
-
-Cambia l'adapter da PostgreSQL a SQLite:
-
-```typescript
-import { PrismaClient } from '~/generated/prisma/client'
-import { PrismaSQLite } from '@prisma/adapter-better-sqlite3'
-
-const adapter = new PrismaSQLite({
-  datasourceUrl: 'file:./dev.db'
+export const todos = sqliteTable('Todo', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  text: text('text').notNull(),
+  completed: integer('completed', { mode: 'boolean' }).notNull().default(false),
 })
+```
 
-const prisma = new PrismaClient({ adapter })
+> **Nota:** In SQLite non esistono tipi `serial`, `timestamp` o `boolean` nativi come in PostgreSQL: usa `integer` con `mode: 'boolean'` per i booleani e `integer`/`text` per le date (di solito timestamp come numero o ISO string).
 
-export default prisma
+---
+
+## Passo 3: Modifica `drizzle.config.ts`
+
+Cambia dialetto e credenziali:
+
+```ts
+// drizzle.config.ts
+import 'dotenv/config'
+import { defineConfig } from 'drizzle-kit'
+
+export default defineConfig({
+  schema: './server/db/schema.sqlite.ts', // <-- file SQLite
+  out: './drizzle',
+  dialect: 'sqlite',                        // <-- era 'postgresql'
+  dbCredentials: {
+    url: 'file:./dev.db',                   // <-- file locale
+  },
+})
 ```
 
 ---
 
-## Passo 5: Rimuovi DATABASE_URL da docker-compose.yaml
+## Passo 4: Modifica il client `server/db/config.ts`
 
-SQLite non usa variabili d'ambiente per la connessione. Rimuovi questa riga:
+Usa l'adapter `better-sqlite3` e punta allo schema SQLite:
 
-```yaml
-# Rimuovi questa riga da nuxt-vue-app environment:
-# - DATABASE_URL=postgresql://postgres:postgres@nuxt-vue-db:5432/nuxt_db
+```ts
+// server/db/config.ts
+import Database from 'better-sqlite3'
+import { drizzle } from 'drizzle-orm/better-sqlite3'
+
+import * as schema from './schema.sqlite'
+
+const sqlite = new Database('dev.db')
+
+export const db = drizzle(sqlite, { schema })
 ```
 
 ---
 
-## Passo 6: Rigenera client Prisma
+## Passo 5: Rimuovi DATABASE_URL
+
+SQLite non usa variabili d'ambiente per la connessione. Puoi:
+- Rimuovere `DATABASE_URL` da `docker-compose.yaml` (se non serve più Postgres)
+- Opzionalmente fermare il servizio DB: `docker compose stop nuxt-vue-db`
+
+---
+
+## Passo 6: Genera ed esegui la migrazione iniziale
 
 ```bash
-npx prisma generate
-```
+# Genera il file SQL in drizzle/
+npm run db:generate -- --name init
 
----
-
-## Passo 7: Crea migrazione iniziale
-
-```bash
-npx prisma migrate dev --name init
+# Applica la migrazione (crea dev.db)
+npm run db:migrate
 ```
 
 Questo creerà:
-- File `dev.db` nella cartella `prisma/`
-- Migrazione in `prisma/migrations/`
+- File `dev.db` nella root del progetto
+- Migrazione in `drizzle/`
 
----
+In alternativa, per sviluppo rapido:
 
-## Passo 8: Aggiorna .gitignore
-
-Aggiungi il database locale al gitignore:
-
-```gitignore
-# Database SQLite
-prisma/dev.db
-prisma/dev.db-journal
+```bash
+npm run db:push
 ```
 
 ---
 
-## Passo 9: Verifica funzionamento
+## Passo 7: Aggiorna .gitignore
+
+Il `.gitignore` del progetto ignora già i file `*.db` e `*.db-journal`. Verifica che ci siano queste righe:
+
+```gitignore
+# Database locali (SQLite)
+*.db
+*.db-journal
+```
+
+Se vuoi tenere traccia del DB di test, puoi fare eccezione:
+
+```gitignore
+*.db
+*.db-journal
+!dev.db
+```
+
+---
+
+## Passo 8: Verifica funzionamento
 
 Avvia l'applicazione:
 
@@ -117,39 +140,18 @@ Avvia l'applicazione:
 npm run dev
 ```
 
-Oppure con Docker (ma puoi anche evitare Docker per lo sviluppo):
-
-```bash
-docker compose up
-```
+Le query Drizzle funzionano allo stesso modo: cambia solo l'adapter (`better-sqlite3` invece di `node-postgres`) e lo schema (`sqlite-core` invece di `pg-core`).
 
 ---
 
-## Troubleshooting
-
-### Errore: "Cannot find module 'better-sqlite3'"
-```bash
-npm install better-sqlite3 --build-from-source
-```
-
-### Errore: "Library not loaded"
-Su Windows/Mac, assicurati di avere i build tools:
-- Windows: Visual Studio Build Tools
-- Mac: Xcode Command Line Tools
-
-### Errore: "Database is locked"
-SQLite supporta un solo writer alla volta. Se hai più processi che scrivono, considera di usare PostgreSQL in produzione.
-
----
-
-## Passo da SQLite a PostgreSQL (produzione)
+## Tornare a PostgreSQL (produzione)
 
 Quando sei pronto per la produzione:
 
-1. Cambia `datasource db` in `prisma/schema.prisma` a PostgreSQL
-2. Installa `@prisma/adapter-pg pg`
-3. Modifica `server/lib/prisma.ts` per usare `PrismaPg`
-4. Esegui `npx prisma migrate deploy` sul database di produzione
+1. Ripristina `drizzle.config.ts` con `dialect: 'postgresql'` e `schema` che punta ai file `server/db/*-models.ts`
+2. Ripristina `server/db/config.ts` con `drizzle-orm/node-postgres` e `DATABASE_URL`
+3. Genera le migrazioni PostgreSQL: `npm run db:generate && npm run db:migrate`
+4. I dati SQLite **non** si trasferiscono automaticamente: esporta/importa manualmente o riparti da zero
 
 ---
 
@@ -157,27 +159,19 @@ Quando sei pronto per la produzione:
 
 ```bash
 # 1. Installa dipendenze
-npm install @prisma/adapter-better-sqlite3 better-sqlite3
+npm install better-sqlite3
 
-# 2. Modifica schema.prisma (cambia provider a sqlite)
+# 2. Crea server/db/schema.sqlite.ts (sqlite-core)
 
-# 3. Rimuovi prisma.config.ts
-mv prisma.config.ts prisma.config.ts.bak
+# 3. Modifica drizzle.config.ts (dialect: 'sqlite', url: 'file:./dev.db')
 
-# 4. Modifica server/lib/prisma.ts (usa PrismaSQLite)
+# 4. Modifica server/db/config.ts (better-sqlite3)
 
-# 5. Rimuovi DATABASE_URL da docker-compose.yaml
+# 5. Genera ed esegui migrazione
+npm run db:generate -- --name init
+npm run db:migrate
 
-# 6. Genera client
-npx prisma generate
-
-# 7. Crea migrazione
-npx prisma migrate dev --name init
-
-# 8. Aggiorna .gitignore
-# Aggiungi: prisma/dev.db e prisma/dev.db-journal
-
-# 9. Avvia app
+# 6. Avvia app
 npm run dev
 ```
 

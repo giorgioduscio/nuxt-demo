@@ -1,4 +1,6 @@
-import prisma from '/app/server/lib/prisma'
+import { eq } from 'drizzle-orm'
+import { db } from '~~/server/db/config'
+import { todos } from '~~/server/db/todo-models'
 
 export default defineEventHandler(async (event) => {
   try {
@@ -10,12 +12,23 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    await prisma.todo.delete({
-      where: { id: parseInt(id) }
-    })
+    const deleted = await db
+      .delete(todos)
+      .where(eq(todos.id, parseInt(id)))
+      .returning()
+
+    if (deleted.length === 0) {
+      throw createError({
+        statusCode: 404,
+        statusMessage: `Todo con ID ${id} non trovato`,
+      })
+    }
 
     return { success: true, message: `Todo con ID ${id} eliminato` }
   } catch (e) {
+    if (e && typeof e === 'object' && 'statusCode' in e) {
+      throw e
+    }
     throw createError({
       statusCode: 500,
       statusMessage: "Errore durante l'eliminazione del todo",

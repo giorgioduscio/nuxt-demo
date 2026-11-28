@@ -1,6 +1,6 @@
 # Nuxt CV Generator - Generatore di CV Digitali e Stampabili
 
-Un'applicazione professionale per **generare, visualizzare e scaricare CV in formato digitale e PDF**, sviluppata con **Nuxt 4**, **Vue 3**, **Bootstrap 5**, **SASS**, **Prisma ORM** e **PostgreSQL**. Questo progetto è allegato al mio CV come esempio pratico di sviluppo frontend avanzato, con focus su **generazione dinamica di documenti**, **gestione dello stato reattivo**, **persistenza dati con database** e **esportazione in PDF**.
+Un'applicazione professionale per **generare, visualizzare e scaricare CV in formato digitale e PDF**, sviluppata con **Nuxt 4**, **Vue 3**, **Bootstrap 5**, **SASS**, **Drizzle ORM** e **PostgreSQL**. Questo progetto è allegato al mio CV come esempio pratico di sviluppo frontend avanzato, con focus su **generazione dinamica di documenti**, **gestione dello stato reattivo**, **persistenza dati con database** e **esportazione in PDF**.
 
 ---
 
@@ -20,7 +20,7 @@ Questa applicazione consente di:
 - **Generazione PDF** lato client (es. con `html2pdf.js` o `jsPDF`).
 - **UI responsiva** per desktop e mobile.
 - **Tipizzazione** codice robusto e manutenibile con Typescript e Valibot.
-- **Persistenza dati** con Prisma ORM e PostgreSQL.
+- **Persistenza dati** con Drizzle ORM e PostgreSQL.
 - **Containerizzazione** con Docker per ambienti isolati.
 
 ---
@@ -80,16 +80,10 @@ npm install
 
 Assicurati di avere PostgreSQL in esecuzione e configura la variabile d'ambiente `DATABASE_URL` nel file `.env`.
 
-#### 4. Generare Prisma Client
+#### 4. Applicare le Migrazioni del Database
 
 ```bash
-npx prisma generate
-```
-
-#### 5. Eseguire Migrazioni
-
-```bash
-npx prisma migrate dev --name init
+npm run db:migrate
 ```
 
 #### 6. Avviare il Server di Sviluppo
@@ -136,16 +130,16 @@ nuxt-cv-generator/
 │   └── app.vue             # Punto di ingresso principale e layout
 ├── server/                 # API server-side con Nitro
 │   ├── api/                # Endpoints API (CV, Todos)
-│   └── lib/                # Librerie condivise (Prisma client)
-├── prisma/                 # Schema e migrazioni Prisma
-│   ├── schema.prisma       # Schema del database
-│   └── migrations/         # Migrazioni database
+│   ├── db/                 # Schema Drizzle, client e validators Valibot
+│   └── lib/                # Librerie condivise
+├── drizzle/                # Migrazioni SQL generate da Drizzle Kit
+│   └── meta/               # Snapshot e journal delle migrazioni
 ├── public/                 # Asset statici (favicon, robots.txt)
 ├── docker-compose.yaml     # Configurazione Docker Compose
 ├── Dockerfile              # Configurazione del container Docker
 ├── prompt.sh               # Script per accedere al prompt del container
+├── drizzle.config.ts       # Configurazione Drizzle Kit
 ├── nuxt.config.ts          # Configurazione di Nuxt
-├── prisma.config.ts        # Configurazione Prisma
 ├── package.json            # Dipendenze e script del progetto
 ├── tsconfig.json           # Configurazione TypeScript
 └── README.md               # Questo file
@@ -178,7 +172,8 @@ nuxt-cv-generator/
 | **Bootstrap 5** | Latest   | Stili e componenti UI responsivi        |
 | **SASS**        | Latest   | Preprocessore CSS per stili avanzati    |
 | **TypeScript**  | Latest   | Tipizzazione statica per codice robusto |
-| **Prisma ORM**  | 7.9.0    | ORM per gestione database PostgreSQL    |
+| **Drizzle ORM**   | Latest   | ORM per gestione database PostgreSQL    |
+| **Drizzle Kit**   | Latest   | CLI per migrazioni e snapshot schema    |
 | **PostgreSQL**  | 15       | Database relazionale per persistenza dati|
 | **Docker**      | 20.10+   | Containerizzazione per ambienti isolati |
 | **Valibot**     | Latest   | Sistema di validazione dei form con schemi tipizzati.|
@@ -195,7 +190,7 @@ Questo progetto è stato sviluppato per **dimostrare le mie competenze** in:
 - **Gestione dello stato reattivo** con `reactive`, `computed` e `watch`.
 - **Pattern avanzati** come debounce per ottimizzare le ricerche.
 - **UI/UX professionale** con template personalizzabili.
-- **Persistenza dati** con Prisma ORM e PostgreSQL.
+- **Persistenza dati** con Drizzle ORM e PostgreSQL.
 - **Containerizzazione** con Docker per ambienti isolati e riproducibili.
 
 ---

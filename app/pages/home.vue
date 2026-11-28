@@ -78,7 +78,7 @@ const tools: Tool[] = [
     icon: "bi-check-square"
   },
   {
-    title: "Prisma ORM",
+    title: "Drizzle ORM",
     description: "ORM moderno per gestione database PostgreSQL con TypeScript type-safe.",
     icon: "bi-database"
   },
@@ -96,7 +96,7 @@ const tools: Tool[] = [
 
 definePageMeta({
   title: 'Home',
-  description: 'Genera, visualizza e scarica CV digitali e stampabili con Nuxt 4, Vue 3, Prisma ORM e PostgreSQL.',
+  description: 'Genera, visualizza e scarica CV digitali e stampabili con Nuxt 4, Vue 3, Drizzle ORM e PostgreSQL.',
   icon: 'home'
 });
 </script>

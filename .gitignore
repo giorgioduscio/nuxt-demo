@@ -20,9 +20,9 @@ logs
 .env.*
 !.env.example
 
-# Prisma generated client
-generated
-prisma.config.ts.bak
+# Database locali (SQLite)
+*.db
+*.db-journal
 
 # IDE/AI tools
 .agents

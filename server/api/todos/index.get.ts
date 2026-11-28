@@ -1,11 +1,14 @@
-import prisma from '/app/server/lib/prisma'
+import { desc } from 'drizzle-orm'
+import { db } from '~~/server/db/config'
+import { todos } from '~~/server/db/todo-models'
 
 export default defineEventHandler(async (event) => {
   try {
-    const todos = await prisma.todo.findMany({
-      orderBy: { createdAt: 'desc' }
-    })
-    return todos
+    const result = await db
+      .select()
+      .from(todos)
+      .orderBy(desc(todos.createdAt))
+    return result
   } catch (e) {
     throw createError({
       statusCode: 500,

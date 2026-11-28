@@ -38,5 +38,5 @@ services:
     depends_on:
       nuxt-vue-db:
         condition: service_healthy
-    command: sh -c "npm install && npx prisma generate && npm run dev"
+    command: sh -c "npm install && npm run dev"
     restart: unless-stopped

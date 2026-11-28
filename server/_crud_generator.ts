@@ -1,15 +1,17 @@
-import prisma from './lib/prisma'
+import { asc, desc, eq, ilike, or, type Column, type SQL } from 'drizzle-orm'
+import type { PgTable } from 'drizzle-orm/pg-core'
+import { db } from './db/config'
 import { parse } from 'valibot'
 
 
 interface CrudConfig<TBody extends Record<string, any>, TRecord> {
-  /** Nome del delegate Prisma (es. 'user', 'post') */
-  table: string
+  /** Tabella Drizzle (es. sheets, todos) */
+  table: PgTable
   /** Schema valibot per validare il body in ingresso */
   schema: any
   /** Campi del body da serializzare come JSON string nel database */
   jsonFields?: (keyof TBody)[]
-  /** Campo unique da usare per findUnique/update/delete (default: 'id') */
+  /** Campo unique da usare per findOne/update/delete (default: 'id') */
   uniqueField?: keyof TRecord
   /** Mapping campo body -> campo database */
   fieldMapping?: Partial<Record<keyof TBody, keyof TRecord>>
@@ -25,7 +27,7 @@ interface CrudConfig<TBody extends Record<string, any>, TRecord> {
 ESEMPIO UTILIZZO
 
 const usersCrud = new CrudGenerator({
-  table: 'user',
+  table: users,
   schema: userSchema,
   uniqueField: 'id',
   fieldMapping: { fullName: 'full_name' },
@@ -58,11 +60,14 @@ export class CrudGenerator<TBody extends Record<string, any>, TRecord> {
       const validated = this.validate(body)
       const data = this.mapToDbRecord(validated)
 
-      const newRecord = await (prisma as any)[this.config.table].create({ data })
+      const [newRecord] = await db
+        .insert(this.config.table)
+        .values(data)
+        .returning()
 
       return newRecord as TRecord
     } catch (e) {
-      throw this.handleError(e, `Errore durante la creazione del record in ${this.config.table}`)
+      throw this.handleError(e, `Errore durante la creazione del record in ${this.tableName()}`)
     }
   }
 
@@ -72,25 +77,34 @@ export class CrudGenerator<TBody extends Record<string, any>, TRecord> {
   async readAll(event: any): Promise<TBody[]> {
     try {
       const query = getQuery(event)
-      const findManyArgs: Record<string, any> = {
-        orderBy: this.config.orderBy || { createdAt: 'desc' }
-      }
+
+      const orderByConfig = this.config.orderBy || { createdAt: 'desc' }
+      const orderByClauses = Object.entries(orderByConfig).map(([field, direction]) => {
+        const column = this.getColumn(field)
+        return direction === 'asc' ? asc(column) : desc(column)
+      })
+
+      let whereClause: SQL | undefined
 
       // Ricerca testuale opzionale (?q=termine)
       const search = query.q as string | undefined
       if (search && this.config.searchFields?.length) {
-        findManyArgs.where = {
-          OR: this.config.searchFields.map((field) => ({
-            [field as string]: { contains: search, mode: 'insensitive' }
-          }))
-        }
+        const conditions = this.config.searchFields.map((field) =>
+          ilike(this.getColumn(field as string), `%${search}%`)
+        )
+        whereClause = or(...conditions)
       }
 
-      const records = await (prisma as any)[this.config.table].findMany(findManyArgs)
+      const records = await db
+        .select()
+        .from(this.config.table)
+        .$dynamic()
+        .where(whereClause)
+        .orderBy(...orderByClauses)
 
-      return records.map((record: TRecord) => this.mapToBody(record))
+      return records.map((record) => this.mapToBody(record as TRecord))
     } catch (e) {
-      throw this.handleError(e, `Errore durante il recupero dei record da ${this.config.table}`)
+      throw this.handleError(e, `Errore durante il recupero dei record da ${this.tableName()}`)
     }
   }
 
@@ -102,9 +116,11 @@ export class CrudGenerator<TBody extends Record<string, any>, TRecord> {
       const id = this.requireId(event)
       const whereClause = this.buildWhereClause(id)
 
-      const record = await (prisma as any)[this.config.table].findUnique({
-        where: whereClause
-      })
+      const [record] = await db
+        .select()
+        .from(this.config.table)
+        .where(whereClause)
+        .limit(1)
 
       if (!record) {
         throw createError({
@@ -113,9 +129,9 @@ export class CrudGenerator<TBody extends Record<string, any>, TRecord> {
         })
       }
 
-      return this.mapToBody(record)
+      return this.mapToBody(record as TRecord)
     } catch (e) {
-      throw this.handleError(e, `Errore durante il recupero del record da ${this.config.table}`)
+      throw this.handleError(e, `Errore durante il recupero del record da ${this.tableName()}`)
     }
   }
 
@@ -131,14 +147,22 @@ export class CrudGenerator<TBody extends Record<string, any>, TRecord> {
       const data = this.mapToDbRecord(validated)
       const whereClause = this.buildWhereClause(id)
 
-      const updatedRecord = await (prisma as any)[this.config.table].update({
-        where: whereClause,
-        data
-      })
+      const [updatedRecord] = await db
+        .update(this.config.table)
+        .set(data)
+        .where(whereClause)
+        .returning()
+
+      if (!updatedRecord) {
+        throw createError({
+          statusCode: 404,
+          statusMessage: `Record con ID ${id} non trovato`
+        })
+      }
 
       return updatedRecord as TRecord
     } catch (e) {
-      throw this.handleError(e, `Errore durante l'aggiornamento del record in ${this.config.table}`)
+      throw this.handleError(e, `Errore durante l'aggiornamento del record in ${this.tableName()}`)
     }
   }
 
@@ -150,11 +174,21 @@ export class CrudGenerator<TBody extends Record<string, any>, TRecord> {
       const id = this.requireId(event)
       const whereClause = this.buildWhereClause(id)
 
-      await (prisma as any)[this.config.table].delete({ where: whereClause })
+      const deleted = await db
+        .delete(this.config.table)
+        .where(whereClause)
+        .returning()
+
+      if (deleted.length === 0) {
+        throw createError({
+          statusCode: 404,
+          statusMessage: `Record con ID ${id} non trovato`
+        })
+      }
 
       return { success: true, message: `Record con ID ${id} eliminato` }
     } catch (e) {
-      throw this.handleError(e, `Errore durante l'eliminazione del record da ${this.config.table}`)
+      throw this.handleError(e, `Errore durante l'eliminazione del record da ${this.tableName()}`)
     }
   }
 
@@ -175,11 +209,11 @@ export class CrudGenerator<TBody extends Record<string, any>, TRecord> {
       return
     }
 
-    await (prisma as any)[this.config.table].deleteMany()
+    await db.delete(this.config.table)
 
     for (const item of this.config.testData) {
       const data = this.mapToDbRecord(item)
-      await (prisma as any)[this.config.table].create({ data })
+      await db.insert(this.config.table).values(data)
     }
   }
 
@@ -215,7 +249,7 @@ export class CrudGenerator<TBody extends Record<string, any>, TRecord> {
   /**
    * Gestione errori centralizzata e uniforme per tutti i metodi.
    * - Se è già un errore H3 (createError), lo rilascia così com'è.
-   * - Se è un errore noto di Prisma (P2025 record non trovato, P2002 violazione unique), lo converte.
+   * - Se è una violazione di vincolo unique PostgreSQL (23505), la converte in 409.
    * - Se è un errore di validazione valibot, lo converte in 400.
    * - Altrimenti lo incapsula in un errore 500 con il messaggio di contesto.
    * @param e - Errore catturato
@@ -228,33 +262,12 @@ export class CrudGenerator<TBody extends Record<string, any>, TRecord> {
       return e
     }
 
-    // Errori noti di Prisma
-    if (e && typeof e === 'object' && 'code' in e) {
-      const prismaCode = (e as any).code
-
-      // Record non trovato (update/delete su ID inesistente)
-      if (prismaCode === 'P2025') {
-        return createError({
-          statusCode: 404,
-          statusMessage: `Record non trovato in ${this.config.table}`
-        })
-      }
-
-      // Violazione di vincolo unique
-      if (prismaCode === 'P2002') {
-        return createError({
-          statusCode: 409,
-          statusMessage: `Un record con questo valore esiste già in ${this.config.table}`
-        })
-      }
-
-      // Violazione foreign key
-      if (prismaCode === 'P2003') {
-        return createError({
-          statusCode: 400,
-          statusMessage: `Operazione non permessa: vincolo di relazione violato in ${this.config.table}`
-        })
-      }
+    // Violazione di vincolo unique PostgreSQL
+    if (e && typeof e === 'object' && (e as any).code === '23505') {
+      return createError({
+        statusCode: 409,
+        statusMessage: `Un record con questo valore esiste già in ${this.tableName()}`
+      })
     }
 
     // Errori di validazione valibot: rilascia con statusCode 400
@@ -277,32 +290,31 @@ export class CrudGenerator<TBody extends Record<string, any>, TRecord> {
    * Mappa un oggetto body (TBody) in un record per il database (TRecord).
    * Applica fieldMapping se configurato e serializza i campi JSON.
    * @param body - Oggetto validato dallo schema
-   * @returns Record pronto per Prisma create/update
+   * @returns Record pronto per Drizzle insert/update
    */
-  private mapToDbRecord(body: TBody): Partial<TRecord> {
+  private mapToDbRecord(body: TBody): Record<string, any> {
     const record: any = {}
 
     for (const [bodyKey, value] of Object.entries(body)) {
       // Applica fieldMapping se esiste, altrimenti usa il nome originale
       const dbKey = this.config.fieldMapping?.[bodyKey as keyof TBody] || bodyKey
-      const finalKey = dbKey as keyof TRecord
 
       // Serializza come JSON se il campo è nella lista jsonFields
       if (this.config.jsonFields?.includes(bodyKey as keyof TBody)) {
-        record[finalKey] = JSON.stringify(value)
+        record[dbKey as string] = JSON.stringify(value)
       } else {
-        record[finalKey] = value
+        record[dbKey as string] = value
       }
     }
 
-    return record as Partial<TRecord>
+    return record
   }
 
   /**
    * Mappa un record dal database (TRecord) in un oggetto body (TBody).
    * Applica reverse fieldMapping e deserializza i campi JSON.
    * Salta i campi interni del database (id, createdAt, updatedAt).
-   * @param record - Record dal database Prisma
+   * @param record - Record dal database Drizzle
    * @returns Oggetto body pronto per la risposta API
    */
   private mapToBody(record: TRecord): TBody {
@@ -318,11 +330,8 @@ export class CrudGenerator<TBody extends Record<string, any>, TRecord> {
       // Trova il campo body corrispondente (reverse mapping)
       const bodyKey = this.findBodyKey(key as keyof TRecord) || key
 
-      // Verifica se questo campo db corrisponde a un campo JSON nel body
-      const isJsonField = this.isJsonField(key as keyof TRecord)
-
-      // Deserializza JSON se necessario
-      if (isJsonField && typeof value === 'string') {
+      // Deserializza JSON se il campo body corrispondente è in jsonFields
+      if (this.config.jsonFields?.includes(bodyKey as keyof TBody) && typeof value === 'string') {
         try {
           body[bodyKey] = JSON.parse(value)
         } catch {
@@ -355,32 +364,39 @@ export class CrudGenerator<TBody extends Record<string, any>, TRecord> {
   }
 
   /**
-   * Verifica se un campo database corrisponde a un campo JSON nel body.
-   * Controlla fieldMapping inverso e jsonFields.
-   * @param dbKey - Chiave del campo nel database
-   * @returns true se il campo deve essere deserializzato da JSON
-   */
-  private isJsonField(dbKey: keyof TRecord): boolean {
-    if (!this.config.fieldMapping || !this.config.jsonFields) return false
-
-    for (const [bodyKey, mappedDbKey] of Object.entries(this.config.fieldMapping)) {
-      if (mappedDbKey === dbKey && this.config.jsonFields.includes(bodyKey as keyof TBody)) {
-        return true
-      }
-    }
-
-    return false
-  }
-
-  /**
-   * Costruisce la clausola WHERE per Prisma findUnique/update/delete.
+   * Costruisce la clausola WHERE per le query Drizzle.
    * Usa uniqueField se configurato, altrimenti 'id'.
    * Converte a Number se possibile, altrimenti mantiene come string.
    * @param id - ID dalla URL (string)
-   * @returns Oggetto WHERE per Prisma
+   * @returns Condizione SQL per eq()
    */
-  private buildWhereClause(id: string): Record<string, any> {
+  private buildWhereClause(id: string): SQL {
     const uniqueField = (this.config.uniqueField as string) || 'id'
-    return { [uniqueField]: isNaN(Number(id)) ? id : Number(id) }
+    const column = this.getColumn(uniqueField)
+    return eq(column, isNaN(Number(id)) ? id : Number(id))
+  }
+
+  /**
+   * Recupera la colonna Drizzle corrispondente a un campo della tabella.
+   * @param field - Nome del campo (chiave JS della colonna)
+   * @returns Colonna Drizzle
+   */
+  private getColumn(field: string): Column {
+    const column = (this.config.table as any)[field]
+    if (!column) {
+      throw createError({
+        statusCode: 500,
+        statusMessage: `Campo '${field}' non trovato nella tabella`
+      })
+    }
+    return column as Column
+  }
+
+  /**
+   * Nome della tabella per i messaggi di errore.
+   * @returns Nome tabella Drizzle
+   */
+  private tableName(): string {
+    return (this.config.table as any)[Symbol.for('drizzle:Name')] || 'sconosciuta'
   }
 }

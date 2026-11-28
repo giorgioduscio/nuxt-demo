@@ -1,54 +1,115 @@
-Ecco i **passaggi minimi** per aggiungere **PostgreSQL + Prisma** al tuo progetto Nuxt esistente usando **Docker** e **Git Bash**:
+Ecco i **passaggi minimi** per aggiungere **PostgreSQL + Drizzle ORM + Valibot** a un progetto Nuxt esistente usando **Docker**:
 
 ---
 
-### **1. Installa Prisma nel progetto**
-Apri **Git Bash** nella root del progetto e esegui:
+### **1. Installa le dipendenze**
+
 ```bash
-npm install prisma @prisma/client
-npx prisma init
+npm install drizzle-orm drizzle-valibot pg valibot
+npm install -D drizzle-kit @types/pg dotenv
 ```
-- Questo creerà:
-  - Cartella `prisma/` con `schema.prisma`.
-  - File `.env` (se non esiste).
+
+- `drizzle-orm` + `pg`: query SQL type-safe
+- `drizzle-valibot`: generazione schemi Valibot dalle tabelle
+- `drizzle-kit`: migrazioni e snapshot
+- `valibot`: validazione dati
 
 ---
 
-### **2. Configura `prisma/schema.prisma`**
-Modifica il file per usare **PostgreSQL**:
-```prisma
-// prisma/schema.prisma
-generator client {
-  provider = "prisma-client-js"
-}
+### **2. Configura `drizzle.config.ts`**
 
-datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL") // Usa la variabile d'ambiente
-}
+Crea il file nella root del progetto:
+
+```ts
+// drizzle.config.ts
+import 'dotenv/config'
+import { defineConfig } from 'drizzle-kit'
+
+export default defineConfig({
+  schema: ['./server/db/todo-models.ts'],
+  out: './drizzle',
+  dialect: 'postgresql',
+  dbCredentials: {
+    url: process.env.DATABASE_URL!,
+  },
+})
 ```
 
 ---
+
 ### **3. Configura `.env`**
-Aggiungi la stringa di connessione **temporanea** (sarà sovrascritta da Docker):
+
+Aggiungi la stringa di connessione (in Docker viene sovrascritta dall'`environment` di compose):
+
 ```env
-# .env
-DATABASE_URL="postgresql://postgres:postgres@localhost:5432/nuxt_db?schema=public"
+DATABASE_URL="postgresql://postgres:postgres@localhost:5432/nuxt_db"
 ```
+
 > *Nota*: `postgres:postgres` è user:password di default. `nuxt_db` è il nome del database.
 
 ---
 
-### **4. Crea il file `docker-compose.yml`**
-Crea un file nella root del progetto:
-```yaml
-# docker-compose.yml
-version: '3.8'
+### **4. Crea `server/db/todo-models.ts`**
 
+Definisci le tabelle in TypeScript (un file per modello):
+
+```ts
+// server/db/todo-models.ts
+import { pgTable, serial, text, boolean, timestamp } from 'drizzle-orm/pg-core'
+
+export const todos = pgTable('Todo', {
+  id: serial('id').primaryKey(),
+  text: text('text').notNull(),
+  completed: boolean('completed').notNull().default(false),
+  createdAt: timestamp('createdAt', { precision: 3 }).notNull().defaultNow(),
+})
+```
+
+---
+
+### **5. Crea `server/db/config.ts`**
+
+Client di connessione:
+
+```ts
+// server/db/config.ts
+import { Pool } from 'pg'
+import { drizzle } from 'drizzle-orm/node-postgres'
+
+import { todos } from './todo-models'
+
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+})
+
+export const db = drizzle(pool, { schema: { todos } })
+```
+
+---
+
+### **6. (Opzionale) Aggiungi schemi Valibot in `todo-models.ts`**
+
+Gli schemi si generano dalla tabella e vivono nello stesso file del modello:
+
+```ts
+// server/db/todo-models.ts
+import { createInsertSchema, createSelectSchema, createUpdateSchema } from 'drizzle-valibot'
+
+export const TodoInsertSchema = createInsertSchema(todos)
+export const TodoSelectSchema = createSelectSchema(todos)
+export const TodoUpdateSchema = createUpdateSchema(todos)
+```
+
+---
+
+### **7. Configura `docker-compose.yaml`**
+
+Assicurati che il servizio DB esista e che l'app abbia `DATABASE_URL`:
+
+```yaml
 services:
-  db:
+  nuxt-vue-db:
     image: postgres:15
-    container_name: nuxt_postgres
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
@@ -57,134 +118,120 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
 
-volumes:
-  postgres_data:
+  nuxt-vue-app:
+    # ...
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@nuxt-vue-db:5432/nuxt_db
+    depends_on:
+      nuxt-vue-db:
+        condition: service_healthy
 ```
-> *Nota*: Usa `postgres:15` (versione stabile). Il volume `postgres_data` persiste i dati anche dopo lo stop del container.
 
 ---
 
-### **5. Avvia PostgreSQL con Docker**
-Esegui in **Git Bash**:
+### **8. Avvia PostgreSQL con Docker**
+
 ```bash
-docker-compose up -d
+docker compose up -d
 ```
-- Verifica che il container sia attivo:
-  ```bash
-  docker ps
-  ```
-  (Dovresti vedere `nuxt_postgres` in esecuzione).
 
 ---
-### **6. Esegui le migrazioni di Prisma**
+
+### **9. Genera ed esegui le migrazioni**
+
 ```bash
-npx prisma migrate dev --name init
-```
-- Questo:
-  1. Si connette al DB PostgreSQL in Docker.
-  2. Crea le tabelle basate sullo `schema.prisma`.
-  3. Genera il client Prisma in `node_modules/.prisma/client`.
+# Genera i file SQL in drizzle/ dallo schema TypeScript
+npm run db:generate
 
----
-### **7. (Opzionale) Aggiungi un modello di esempio**
-Modifica `prisma/schema.prisma` per testare:
-```prisma
-model User {
-  id    Int     @id @default(autoincrement())
-  email String  @unique
-  name  String?
+# Applica le migrazioni al database
+npm run db:migrate
+```
+
+Aggiungi gli script a `package.json` se non presenti:
+
+```json
+{
+  "scripts": {
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:studio": "drizzle-kit studio"
+  }
 }
 ```
-Poi esegui di nuovo:
-```bash
-npx prisma migrate dev --name add_user
-```
+
+> *Nota*: Drizzle **non ha un client da generare** — i tipi TypeScript derivano direttamente dallo schema. `db:generate` produce solo SQL.
 
 ---
-### **8. Verifica la connessione**
+
+### **10. Verifica la connessione**
+
 Crea un endpoint API di test in `server/api/test.get.ts`:
+
 ```ts
 // server/api/test.get.ts
-import { PrismaClient } from '@prisma/client'
-
-const prisma = new PrismaClient()
+import { db } from '~~/server/db/config'
+import { todos } from '~~/server/db/todo-models'
 
 export default defineEventHandler(async () => {
-  const users = await prisma.user.findMany()
-  return { users, message: "DB connesso!" }
+  const result = await db.select().from(todos)
+  return { todos: result, message: "DB connesso!" }
 })
 ```
-- Avvia Nuxt:
-  ```bash
-  npm run dev
-  ```
+
+- Avvia Nuxt: `npm run dev`
 - Visita `http://localhost:3000/api/test`. Dovresti vedere:
   ```json
-  { "users": [], "message": "DB connesso!" }
+  { "todos": [], "message": "DB connesso!" }
   ```
 
 ---
----
-### **9. Comandi utili per Docker**
+
+### **11. Comandi utili per Docker**
+
 | Comando | Descrizione |
 |---------|-------------|
-| `docker-compose down` | Ferma il container (i dati rimangono nel volume). |
-| `docker-compose down -v` | **Cancella anche il volume** (perdita dati!). |
-| `docker exec -it nuxt_postgres psql -U postgres` | Accedi al DB via CLI. |
-| `docker logs nuxt_postgres` | Visualizza i log del DB. |
+| `docker compose down` | Ferma i container (i dati restano nel volume). |
+| `docker compose down -v` | **Cancella anche i volumi** (perdita dati!). |
+| `docker compose exec nuxt-vue-db psql -U postgres -d nuxt_db` | Accedi al DB via CLI. |
+| `docker compose exec nuxt-vue-app npm run db:migrate` | Applica le migrazioni dentro il container. |
+| `docker compose exec nuxt-vue-app npm run db:studio` | Apre Drizzle Studio. |
 
 ---
----
-### **10. Note importanti**
-1. **Variabili d'ambiente in produzione**:
-   - In produzione, **non usare** `localhost` in `DATABASE_URL`. Usa invece:
-     - Il nome del servizio Docker (es. `db` se il servizio si chiama così in `docker-compose.yml`).
-     - Esempio per `DATABASE_URL` in Docker:
-       ```env
-       DATABASE_URL="postgresql://postgres:postgres@db:5432/nuxt_db?schema=public"
-       ```
-     > *Nota*: `db` è il nome del servizio in `docker-compose.yml`, non `localhost`.
 
-2. **Se usi Docker anche per Nuxt**:
-   - Assicurati che il servizio Nuxt dipenda da `db` in `docker-compose.yml`:
-     ```yaml
-     services:
-       app:
-         build: .
-         ports:
-           - "3000:3000"
-         depends_on:
-           db:
-             condition: service_healthy
-     ```
+### **12. Note importanti**
 
-3. **Prisma in sviluppo vs produzione**:
-   - In **sviluppo**: Usa `npx prisma migrate dev`.
-   - In **produzione**: Usa `npx prisma migrate deploy`.
+1. **Variabili d'ambiente in produzione**: usa il nome del servizio Docker (`nuxt-vue-db`), non `localhost`:
+   ```env
+   DATABASE_URL="postgresql://postgres:postgres@nuxt-vue-db:5432/nuxt_db"
+   ```
+
+2. **Se esegui i comandi in locale** (fuori Docker), `DATABASE_URL` deve puntare a `localhost:5432`.
+
+3. **Drizzle in sviluppo vs produzione**:
+   - In **sviluppo**: `npm run db:push` per sincronizzare velocemente, oppure `db:generate` + `db:migrate`.
+   - In **produzione**: solo `npm run db:migrate` (le migrazioni SQL sono versionate in `drizzle/`).
+
+4. **Il database esistente**: se il DB ha già tabelle create da altri tool, allinea prima lo stato o resetta lo schema.
 
 ---
----
+
 ### **Riepilogo comandi**
+
 ```bash
-# 1. Installa Prisma
-npm install prisma @prisma/client
-npx prisma init
+# 1. Installa le dipendenze
+npm install drizzle-orm drizzle-valibot pg valibot
+npm install -D drizzle-kit @types/pg dotenv
 
-# 2. Avvia PostgreSQL
-docker-compose up -d
+# 2. Configura drizzle.config.ts, .env e server/db/*
 
-# 3. Esegui migrazioni
-npx prisma migrate dev --name init
+# 3. Avvia PostgreSQL
+docker compose up -d
 
-# 4. Avvia Nuxt
+# 4. Genera ed applica le migrazioni
+npm run db:generate
+npm run db:migrate
+
+# 5. Avvia Nuxt
 npm run dev
 ```
-
----
-Se hai già un `docker-compose.yml` esistente, **integra semplicemente il servizio `db`** come mostrato sopra.
