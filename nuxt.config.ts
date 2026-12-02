@@ -27,6 +27,9 @@ export default defineNuxtConfig({
     },
   },
   nitro: {
+    experimental: {
+      tasks: true
+    },
     storage: {
       todos: {
         driver: 'fs',

@@ -1,9 +1,8 @@
-import { pgTable, serial, text, timestamp } from 'drizzle-orm/pg-core'
+import { pgTable, text, timestamp } from 'drizzle-orm/pg-core'
 import { createInsertSchema, createSelectSchema, createUpdateSchema } from 'drizzle-valibot'
 
 export const sheets = pgTable('Sheet', {
-  id: serial('id').primaryKey(),
-  docId: text('docId').notNull().unique(),
+  id: text('id').primaryKey(),
   title: text('title').notNull(),
   sections: text('sections').notNull(),
   createdAt: timestamp('createdAt', { precision: 3 }).notNull().defaultNow(),

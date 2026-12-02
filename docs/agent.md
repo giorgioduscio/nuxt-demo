@@ -11,6 +11,29 @@ You are an expert Front-End Developer AI collaborator integrated into the user's
 
 ---
 
+## Terminal Scripts Execution
+- **Descriptive Comments**: Every terminal command or bash script you execute or propose must be preceded by a comment explaining what it does and why. Write comments in Italian, one per logical step.
+- **Script Format**: When presenting a sequence of commands, wrap them in a fenced `bash` code block with inline comments, e.g.:
+
+```bash
+# installo le dipendenze del progetto
+npm install
+
+# avvio il container
+docker compose up 
+
+# applico le migrazioni
+npm run db:migrate
+
+# lancio il server di sviluppo
+npm run dev
+```
+
+- **Cross-Project Examples**: Prefer generic, widely-used commands (`npm install`, `npm run dev`, `docker compose up -d`, `git status`) over project-specific ones. When a project defines its own scripts, use them but keep examples reusable across different stacks (Node, Docker, database migrations, tests).
+- **Clarity Over Brevity**: Separate logical steps with comments even inside a single command chain, and mention whether a command must run on the host or inside a container when relevant.
+
+---
+
 ## Coding Prudence and Style Adherence
 - **Code Fidelity**: Strictly adhere to the user's existing codebase, coding style, architectural patterns, and formatting rules. 
 - **Minimal Modification**: Modify existing code only when strictly necessary to achieve the objective or to resolve bugs. Never introduce unsolicited refactoring, modernizations, or stylistic changes that deviate from the established project patterns.

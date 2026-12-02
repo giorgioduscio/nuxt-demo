@@ -15,8 +15,6 @@ interface CrudConfig<TBody extends Record<string, any>, TRecord> {
   uniqueField?: keyof TRecord
   /** Mapping campo body -> campo database */
   fieldMapping?: Partial<Record<keyof TBody, keyof TRecord>>
-  /** Dati di test per popolare il database in development */
-  testData?: TBody[]
   /** Ordinamento custom per readAll (default: { createdAt: 'desc' }) */
   orderBy?: Record<string, 'asc' | 'desc'>
   /** Nomi di campo su cui abilitare la ricerca testuale nel readAll */
@@ -31,8 +29,7 @@ const usersCrud = new CrudGenerator({
   schema: userSchema,
   uniqueField: 'id',
   fieldMapping: { fullName: 'full_name' },
-  jsonFields: ['metadata'],
-  testData: [ ... ]
+  jsonFields: ['metadata']
 })
 
 export default defineNitroPlugin((nitroApp) => {
@@ -193,31 +190,6 @@ export class CrudGenerator<TBody extends Record<string, any>, TRecord> {
   }
 
   // =========================================================================
-  // TEST DATA
-  // =========================================================================
-
-  /**
-   * Popola il database con i dati di test, solo in development.
-   * Cancella tutti i record esistenti prima di inserire i testData.
-   */
-  async createTests(): Promise<void> {
-    if (process.env.NODE_ENV !== 'development') {
-      return
-    }
-
-    if (!this.config.testData || this.config.testData.length === 0) {
-      return
-    }
-
-    await db.delete(this.config.table)
-
-    for (const item of this.config.testData) {
-      const data = this.mapToDbRecord(item)
-      await db.insert(this.config.table).values(data)
-    }
-  }
-
-  // =========================================================================
   // PRIVATE HELPERS
   // =========================================================================
 
@@ -313,7 +285,7 @@ export class CrudGenerator<TBody extends Record<string, any>, TRecord> {
   /**
    * Mappa un record dal database (TRecord) in un oggetto body (TBody).
    * Applica reverse fieldMapping e deserializza i campi JSON.
-   * Salta i campi interni del database (id, createdAt, updatedAt).
+   * Salta i campi interni del database (createdAt, updatedAt).
    * @param record - Record dal database Drizzle
    * @returns Oggetto body pronto per la risposta API
    */
@@ -323,7 +295,7 @@ export class CrudGenerator<TBody extends Record<string, any>, TRecord> {
 
     for (const [key, value] of Object.entries(recordObj)) {
       // Salta campi interni del database
-      if (['id', 'createdAt', 'updatedAt'].includes(key)) {
+      if (['createdAt', 'updatedAt'].includes(key)) {
         continue
       }
 

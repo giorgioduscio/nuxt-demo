@@ -9,20 +9,35 @@ export const SheetSchema = object({
     sections: array(object({
         id: string(),
         className: string(),
-        text: string(),
+        role: string(),
+        icon: string(),
 
         // contenuto secondario
         sections: array(object({
             id: string(),
             className: string(),
             text: string(),
+            role: string(),
+            icon: string(),
+            type: string(),
 
             // contenuto terziario
             sections: array(object({
                 id: string(),
                 className: string(),
                 text: string(),
-                // content: array(contentSchema),
+                role: string(),
+                icon: string(),
+                type: string(),
+
+                // contenuto quaternario
+                sections: array(object({
+                    id: string(),
+                    className: string(),
+                    text: string(),
+                    icon: string(),
+                    type: string(),
+                })),
             })),
         })),
     }))

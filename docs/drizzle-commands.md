@@ -200,6 +200,7 @@ Per aggiungere regole di validazione personalizzate, passa un override come seco
 | `npm run db:migrate` | Applica le migrazioni al database |
 | `npm run db:push` | Sincronizza lo schema direttamente col DB (senza migrazioni, solo dev) |
 | `npm run db:studio` | Apre Drizzle Studio (interfaccia web) |
+| `npx nuxi task run populate` | Popola Todo e Sheet con dati di test (richiede dev server attivo) |
 
 ### Visualizzare il database
 

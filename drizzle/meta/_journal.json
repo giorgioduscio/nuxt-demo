@@ -15,6 +15,13 @@
       "when": 1795876471889,
       "tag": "0001_rename_document_to_sheet",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795963989751,
+      "tag": "0002_sheet_text_id",
+      "breakpoints": true
     }
   ]
 }
