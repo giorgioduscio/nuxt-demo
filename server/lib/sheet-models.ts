@@ -9,15 +9,15 @@ export const SheetSchema = object({
     sections: array(object({
         id: string(),
         className: string(),
-        role: string(),
+        text: string(),
         icon: string(),
+        type: string(),
 
         // contenuto secondario
         sections: array(object({
             id: string(),
             className: string(),
             text: string(),
-            role: string(),
             icon: string(),
             type: string(),
 
@@ -26,7 +26,6 @@ export const SheetSchema = object({
                 id: string(),
                 className: string(),
                 text: string(),
-                role: string(),
                 icon: string(),
                 type: string(),
 

@@ -1,7 +1,5 @@
 
 import type { FormField } from '~/components/formField_schema';
-import type { CV } from '~/pages/cv/_cv_schema';
-import { CV_TYPE, cvSchema } from '~/pages/cv/_cv_schema';
 import { parse, safeParse } from 'valibot';
 import { debounce } from '~~/tools/feedbacksUI';
 import type { Sheet } from '~~/server/lib/sheet-models';
