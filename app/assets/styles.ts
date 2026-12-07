@@ -22,11 +22,14 @@ function injectDynamicStyles() {
 
   // Pattern per grid-template-columns
   const gridPatterns = [
+    // Pattern con 1 colonna
+    '1fr',
+
     // Pattern con 2 colonne
     'auto-1fr', '1fr-auto',
     'auto-2fr', '2fr-auto',
     '1fr-2fr', '2fr-1fr',
-    'auto-auto',
+    'auto-auto', '1fr-1fr',
 
     // Pattern con 3 colonne
     'auto-1fr-auto', '1fr-auto-1fr', 'auto-1fr-1fr',

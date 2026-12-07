@@ -1,93 +1,37 @@
+<!-- FUNZIONAMENTO PAGINA
+questo è quello che deve vedere l'utente
+1. all'inizio del documento (anche quando il documento è vuoto) e alla fine, deve mostrare un pulsante rotondo con '+'
+2. premendo il pulsante mostra altri pulsanti (dropdown) delle proporzioni delle colonne (Singola, Doppia, Tripla, Aside sinistra, Aside destra, Quarti)
+3. premendo uno di questi pulsanti, viene inserita una nuova sezione con le colonne della proporzione selezionata, e un primissimo input per ogni colonna
+
+-->
 <script setup lang="ts">
-import type { Sheet } from '~~/server/lib/sheet-models.ts'
 import ToolButton from './_ToolButton.vue'
-import { toast } from '~~/tools/feedbacksUI.ts'
+import { useCvSheet, COLUMN_PROPORTIONS } from './_cv_component'
 
 // Recupera l'ID dalla route
 const route = useRoute()
 const id = route.params.id as string
-const GDPR_TEXT = 'Autorizzo il trattamento dei miei dati personali presenti nel CV ai sensi del Decreto Legislativo 30 giugno 2003, n. 196 "Codice in materia di protezione dei dati personali" e dell\'art. 13 del GDPR (Regolamento UE 2016/679).'
 
-// READ
-const {data: sheet} = useFetch<Sheet>(`/api/sheets/${id}`, { deep: true })
-// helper: trova un elemento specifico nella gerarchia sheet.
-// scorre TUTTE le coords: coords = percorso completo dell'elemento
-// (coords vuote → ritorna la root sheet)
-function findElement(...coords: number[]) {
-    if(!sheet.value) return console.error('Sheet not found')
-
-    let el: any = sheet.value
-    for (const i of coords) {
-        el = el?.sections?.[i]
-        if (!el) return console.error('Percorso non valido:', coords)
-    }
-    return el
-}
-// CREATE
-// coords = indici per scendere la gerarchia (layout > part > section > paragraph).
-// l'ultimo numero è la posizione di inserimento: -1 → in cima (unshift), altrimenti splice(index, 0, node)
-function sheet_create(...coords: number[]) {
-    if(!coords.length) return console.error('Nessuna coordinata passata')
-
-    // genitore = path senza l'ultimo indice (quello di inserimento)
-    const target = findElement(...coords.slice(0, -1))
-    if (!target) return
-
-    const node = {
-        id: crypto.randomUUID(),
-        className: '',
-        role: '',
-        icon: '',
-        type: '',
-        ...(coords.length > 1 ? { text: '' } : {}),
-        sections: [],
-    }
-
-    const index = coords[coords.length - 1]!
-    if (index === undefined) return console.error('Indice non valido')
-    if (index < 0) target.sections.unshift(node)
-    else target.sections.splice(index, 0, node)
-}
-// DELETE
-// stessa logica delle coords di sheet_create: gli indici arrivano fino al genitore,
-// l'ultimo indica l'elemento da rimuovere
-function sheet_delete(...coords: number[]) {
-    if(!coords.length) return console.error('Nessuna coordinata passata')
-
-    // genitore = path senza l'ultimo indice (quello dell'elemento da eliminare)
-    const target = findElement(...coords.slice(0, -1))
-    if (!target) return
-
-    const index = coords[coords.length - 1]!
-    target.sections.splice(index, 1)
-}
-
-// UPDATE
-function sheet_update(coords: number[], key: 'className' | 'role' | 'icon' | 'type' | 'text', e: Event) {
-    if(!coords.length) return console.error('Nessuna coordinata passata')
-
-    console.log('update');
-    
-    const input = e.currentTarget as HTMLTextAreaElement
-    const newValue = input.value || ''
-
-    // genitore = path senza l'ultimo indice (quello dell'elemento da aggiornare)
-    const target = findElement(...coords.slice(0, -1))
-    if (!target) return console.error("Livello gerarchico non trovato");
-
-    const index = coords[coords.length - 1]!
-    const element = target.sections[index]
-    if (!element) return console.error('Elemento non trovato:', coords)
-    element[key] = newValue
-    toast.success('Elemento aggiornato')
-}
+const {
+    sheet,
+    addSectionTop,
+    addSectionBottom,
+    sheet_delete,
+    sheet_update,
+    paragraph_enter,
+} = useCvSheet(id)
 
 watchEffect(()=>{
-    if (sheet.value) {
-        document.title = `CV - ${sheet.value.title || ''}`
-        console.log(sheet.value)
-    }
+    if (sheet.value) document.title = `CV - ${sheet.value.title || ''}`
 })
+
+// aggiorna la pseudo-label mentre si scrive (contenteditable non ha un vero input)
+function toggleEmpty(e: Event) {
+    const el = e.currentTarget as HTMLElement
+    el.classList.toggle('is-empty', !el.textContent)
+}
+
 </script>
 
 <template>
@@ -97,98 +41,79 @@ watchEffect(()=>{
     <div v-if="!sheet" class="alert alert-danger">Nessun contenuto disponibile</div>
     
     <div v-else class="p-3 text-bg-light shadow">  
-        <!-- aggiunta layout -->
-        <button class="my-1 mx-auto w-75 d-block btn btn-outline-secondary" 
-                @click="()=> sheet_create(-1)">
-            <i class="bi bi-plus-lg"></i>
-        </button>
+        <!-- aggiunta sezione in cima -->
+        <ToolButton
+            :proportions="COLUMN_PROPORTIONS"
+            :sheet_create_section="addSectionTop"
+        />
 
-        <!-- layout -->
+        <!-- sezioni -->
         <template v-for="(_layout, _layout_i) in sheet.sections"  :key="_layout.id">
-            <div :class="_layout.className+' element'">
+            <div :class="_layout.className" data-element="layout">
+                <div data-toolbar class="d-print-none">
+                    <button type="button" class="btn btn-sm btn-danger" title="Elimina" aria-label="Elimina" @click="sheet_delete(_layout_i)">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </div>
                 <h2 class="d-none">{{ _layout.text || '' }}</h2>
 
-                <!-- aggiunta parte -->
-                <ToolButton 
-                    :sheet_create="()=> sheet_create(_layout_i, -1)" 
-                    :sheet_delete="()=> sheet_delete(_layout_i)"
-                />
-                
-                <!-- 1) PARTI -->
+                <!-- colonne -->
                 <template v-for="(_part, _part_i) in _layout.sections" 
                     :key="_part.id">
-                    <div :class="_part.className+' element'">
+                    <div :class="_part.className" data-element="part">
+                        <div data-toolbar class="d-print-none">
+                            <button type="button" class="btn btn-sm btn-danger" title="Elimina" aria-label="Elimina" @click="sheet_delete(_layout_i, _part_i)">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </div>
                         <h3 class="d-none">{{ _part.text || '' }}</h3>
 
-                        <!-- aggiunta sezione -->
-                        <ToolButton 
-                            :sheet_create="()=> sheet_create(_layout_i, _part_i, -1)" 
-                            :sheet_delete="()=> sheet_delete(_layout_i, _part_i)"
-                        />
-
-                        <!-- 2) SEZIONI -->
+                        <!-- contenuti colonna -->
                         <template v-for="(_section, _section_i) in _part.sections" 
                             :key="_section.id">
-                            <div :class="_section.className+' element'">
+                            <div :class="_section.className" data-element="section">
+                                <div data-toolbar class="d-print-none">
+                                    <button type="button" class="btn btn-sm btn-danger" title="Elimina" aria-label="Elimina" @click="sheet_delete(_layout_i, _part_i, _section_i)">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </div>
                                 <h4 class="d-none">{{ _section.text || '' }}</h4>
 
-                                <!-- aggiunta sezione -->
-                                <ToolButton 
-                                    :sheet_create="()=> sheet_create(_layout_i, _part_i, _section_i, -1)" 
-                                    :sheet_delete="()=> sheet_delete(_layout_i, _part_i, _section_i)"
-                                />
-
-                                <!-- 3) PARAGRAFI -->
+                                <!-- paragrafi -->
                                 <template v-for="(_paragraph, _paragraph_i) in _section.sections"  :key="_paragraph.id" >
-                                    <div :class="_paragraph.className+' element'">
-                                        <textarea class="form-control" 
-                                             @change="(e)=> sheet_update([_layout_i, _part_i, _section_i, _paragraph_i], 'text', e)"
-                                             placeholder="Inserisci il testo..."
-                                             :value="_paragraph.text || ''">
-                                        </textarea>
+                                    <div :class="_paragraph.className" data-element="paragraph">
+                                        <div data-toolbar class="d-print-none">
+                                            <button type="button" class="btn btn-sm btn-danger" title="Elimina" aria-label="Elimina" @click="sheet_delete(_layout_i, _part_i, _section_i, _paragraph_i)">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </div>
+                                        <div class="form-control"
+                                             :class="{ 'is-empty': !_paragraph.text?.length }"
+                                             data-placeholder="Inserisci il testo..."
+                                             :data-pid="_paragraph.id"
+                                             contenteditable="true"
+                                             @blur="(e)=> sheet_update([_layout_i, _part_i, _section_i, _paragraph_i], 'text', e)"
+                                             @input="toggleEmpty"
+                                             @keydown.enter.exact.prevent="paragraph_enter(_layout_i, _part_i, _section_i, _paragraph_i)">
+                                            {{ _paragraph.text || '' }}
+                                        </div>
                                     </div>
-
-                                    <!-- aggiunta paragrafo -->
-                                    <ToolButton 
-                                        :sheet_create="()=> sheet_create(_layout_i, _part_i, _section_i, _paragraph_i + 1)" 
-                                        :sheet_delete="()=> sheet_delete(_layout_i, _part_i, _section_i, _paragraph_i)"
-                                    />
                                 </template> <!-- paragrafi -->
                             </div> 
-
-                            <!-- aggiunta sezione -->
-                            <ToolButton :sheet_create="()=> sheet_create(_layout_i, _part_i, _section_i + 1)" />
-                        </template> <!-- sezioni -->
+                        </template> <!-- contenuti colonna -->
                     </div>
-
-                    <!-- aggiunta parte -->
-                    <ToolButton :sheet_create="()=> sheet_create(_layout_i, _part_i + 1)" />
-                </template> <!-- parti -->
+                </template> <!-- colonne -->
             </div>
-        
-            <!-- aggiunta layout -->
-            <ToolButton :sheet_create="()=> sheet_create(_layout_i + 1)" />
-        </template> <!-- layout -->
-    </div>
+        </template> <!-- sezioni -->
 
-    <pre>{{ JSON.stringify(sheet?.sections, null, 2)
-        .replaceAll('"', '')
-        .replaceAll(",", "")
-        .replaceAll("[", "")
-        .replaceAll("]", "")
-        .replaceAll("{", "")
-        .replaceAll("}", "")
-    }}</pre>
+        <!-- aggiunta sezione in coda -->
+        <ToolButton
+            v-if="sheet.sections?.length"
+            :proportions="COLUMN_PROPORTIONS"
+            :sheet_create_section="addSectionBottom"
+        />
+    </div>
 
 </section>
 </template>
-<style scoped>
-.element {
-    position: relative;
-    min-height: 30px;
-    background-color: #88888833;
-}
-.element:hover{
-    outline: 2px dashed #000;
-}
-</style>
+<style scoped src="./_cv_style.css"></style>

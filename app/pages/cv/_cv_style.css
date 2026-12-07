@@ -1,0 +1,77 @@
+[data-element] {
+    margin: 5px auto;
+
+    position: relative;
+    min-height: 30px;
+}
+/* le colonne bootstrap (col-*) devono tenere la width impostata dal grid */
+[data-element]:not([class*="col-"]) {
+    width: 99%;
+}
+[data-element]:hover:not(:has([data-element]:hover)){
+    outline-width: 3px;
+    outline-style: dashed;
+    background-color: #88888833;
+}
+[data-element="layout"] {
+    outline-color: #000;
+}
+    [data-element="part"] {
+        outline-color: blue;
+    }
+        [data-element="section"] {
+            outline-color: blueviolet;
+        }
+            [data-element="paragraph"] {
+                outline-color: green;
+            }
+
+/* toolbar contestuale */
+[data-toolbar] {
+    position: absolute;
+    top: -30px;
+    left: 0;
+    z-index: 2;
+    display: flex;
+    gap: 2px;
+
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.12s ease, visibility 0.12s ease;
+}
+    /* il padre è hover (non c'è un figlio in hover) */
+    [data-element]:hover:not(:has([data-element]:hover)) > [data-toolbar],
+    /* quando l'input dentro il paragrafo ha il focus */
+    [data-element]:has(> .form-control:focus) > [data-toolbar],
+    /* quando la toolbar è hover o focus-within */
+    [data-toolbar]:hover,
+    [data-toolbar]:focus-within {
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+    }
+
+/* editor simile a un file di testo */
+.form-control[contenteditable] {
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    resize: none;
+    box-shadow: none;
+    min-height: unset;
+    padding: 2px 4px;
+}
+.form-control[contenteditable]:focus {
+    outline: none;
+    box-shadow: none;
+    border-color: transparent;
+}
+.form-control.is-empty::before {
+    content: attr(data-placeholder);
+    color: #6c757d;
+    pointer-events: none;
+    position: absolute;
+    top: 5px;
+    left: 5px;
+}
