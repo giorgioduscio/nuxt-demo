@@ -1,101 +1,90 @@
-<!-- FUNZIONAMENTO PAGINA
-questo è quello che deve vedere l'utente
-1. all'inizio del documento (anche quando il documento è vuoto) e alla fine, deve mostrare un pulsante rotondo con '+'
-2. premendo il pulsante mostra altri pulsanti (dropdown) delle proporzioni delle colonne (Singola, Doppia, Tripla, Aside sinistra, Aside destra, Quarti)
-3. premendo uno di questi pulsanti, viene inserita una nuova sezione con le colonne della proporzione selezionata, e un primissimo input per ogni colonna
 
--->
+<style scoped src="./_cv_style.css"></style>
 <script setup lang="ts">
 import ToolButton from './_ToolButton.vue'
-import { useCvSheet, COLUMN_PROPORTIONS } from './_cv_component'
+import { useCvSheet, useInteractions } from './_cv_component'
+import { bootstrapIcons } from '~~/tools/bootstrapIcons'
 
-// Recupera l'ID dalla route
-const route = useRoute()
-const id = route.params.id as string
-
-const {
-    sheet,
-    addSectionTop,
-    addSectionBottom,
-    sheet_delete,
-    sheet_update,
-    paragraph_enter,
-} = useCvSheet(id)
-
-watchEffect(()=>{
-    if (sheet.value) document.title = `CV - ${sheet.value.title || ''}`
-})
-
-// aggiorna la pseudo-label mentre si scrive (contenteditable non ha un vero input)
-function toggleEmpty(e: Event) {
-    const el = e.currentTarget as HTMLElement
-    el.classList.toggle('is-empty', !el.textContent)
-}
-
+const app = useCvSheet()
+const INTERACTIONS = useInteractions()
 </script>
 
 <template>
-<section class="pb-5 container" style="max-width: 20cm; min-height: 20cm;">
+<!-- modale aggiunta sezioni -->
+<Modal id="add-section-modal" title="Aggiungi sezione">
+    <div class="d-flex flex-wrap gap-2 justify-content-center">
+        <button v-for="(columns, label) in INTERACTIONS.column_proportions" :key="label"
+                type="button"
+                class="btn btn-secondary"
+                style="min-width: 80px;"
+                data-bs-dismiss="modal"
+                @click="INTERACTIONS.on_proportion(label)">
+            <div class="small fw-bold">{{ label }}</div>
+            <div class="mt-1 d-flex gap-1 justify-content-center">
+                <div v-for="(column, i) in columns"
+                      :key="i"
+                      :class="[column, 'py-3 bg-light rounded']"></div>
+            </div>
+        </button>
+    </div>
+</Modal>
 
+
+<section @click="INTERACTIONS.set_coordinates()" >
     <!-- nessun contenuto -->
-    <div v-if="!sheet" class="alert alert-danger">Nessun contenuto disponibile</div>
+    <div v-if="!app.sheet" class="alert alert-danger">Nessun contenuto disponibile</div>
     
-    <div v-else class="p-3 text-bg-light shadow">  
-        <!-- aggiunta sezione in cima -->
-        <ToolButton
-            :proportions="COLUMN_PROPORTIONS"
-            :sheet_create_section="addSectionTop"
-        />
+    <main v-else class="p-0 mx-auto bg-light shadow" 
+            style="max-width: 20cm; min-height: 20cm;"
+            @dblclick.stop="INTERACTIONS.on_dblclick([], $event)">  
+        <!-- layouts -->
+        <template v-for="(_layout, _layout_i) in app.sheet.sections"  :key="_layout.id">
+            <div @click.stop="INTERACTIONS.set_coordinates([_layout_i])" 
+                    @dblclick.stop="INTERACTIONS.on_dblclick([_layout_i], $event)"
+                    :class="['position-relative mx-auto my-1 text-reset', _layout.className, { 'is-selected': INTERACTIONS.is_target(_layout_i) }]" 
+                    data-element="layout">
 
-        <!-- sezioni -->
-        <template v-for="(_layout, _layout_i) in sheet.sections"  :key="_layout.id">
-            <div :class="_layout.className" data-element="layout">
-                <div data-toolbar class="d-print-none">
-                    <button type="button" class="btn btn-sm btn-danger" title="Elimina" aria-label="Elimina" @click="sheet_delete(_layout_i)">
-                        <i class="bi bi-trash"></i>
-                    </button>
-                </div>
+                <ToolButton :target="[_layout_i]" />
                 <h2 class="d-none">{{ _layout.text || '' }}</h2>
 
-                <!-- colonne -->
-                <template v-for="(_part, _part_i) in _layout.sections" 
-                    :key="_part.id">
-                    <div :class="_part.className" data-element="part">
-                        <div data-toolbar class="d-print-none">
-                            <button type="button" class="btn btn-sm btn-danger" title="Elimina" aria-label="Elimina" @click="sheet_delete(_layout_i, _part_i)">
-                                <i class="bi bi-trash"></i>
-                            </button>
-                        </div>
+                <!-- parti/colonne -->
+                <template v-for="(_part, _part_i) in _layout.sections" :key="_part.id">
+                    <div @click.stop="INTERACTIONS.set_coordinates([_layout_i, _part_i])"  
+                        @dblclick.stop="INTERACTIONS.on_dblclick([_layout_i, _part_i], $event)"
+                        :class="['position-relative mx-auto my-1 text-reset', _part.className, { 'is-selected': INTERACTIONS.is_target(_layout_i, _part_i) }]" 
+                        data-element="part">
+
+                        <ToolButton :target="[_layout_i, _part_i]" />
                         <h3 class="d-none">{{ _part.text || '' }}</h3>
 
                         <!-- contenuti colonna -->
-                        <template v-for="(_section, _section_i) in _part.sections" 
-                            :key="_section.id">
-                            <div :class="_section.className" data-element="section">
-                                <div data-toolbar class="d-print-none">
-                                    <button type="button" class="btn btn-sm btn-danger" title="Elimina" aria-label="Elimina" @click="sheet_delete(_layout_i, _part_i, _section_i)">
-                                        <i class="bi bi-trash"></i>
-                                    </button>
-                                </div>
+                        <template v-for="(_section, _section_i) in _part.sections" :key="_section.id">
+                            <div @click.stop="INTERACTIONS.set_coordinates([_layout_i, _part_i, _section_i])" 
+                                @dblclick.stop="INTERACTIONS.on_dblclick([_layout_i, _part_i, _section_i], $event)"
+                                :class="['position-relative mx-auto my-1 text-reset', _section.className, { 'is-selected': INTERACTIONS.is_target(_layout_i, _part_i, _section_i) }]" 
+                                data-element="section">
+                                <!-- toolbar -->
+                                <ToolButton :target="[_layout_i, _part_i, _section_i]" />
                                 <h4 class="d-none">{{ _section.text || '' }}</h4>
 
                                 <!-- paragrafi -->
                                 <template v-for="(_paragraph, _paragraph_i) in _section.sections"  :key="_paragraph.id" >
-                                    <div :class="_paragraph.className" data-element="paragraph">
-                                        <div data-toolbar class="d-print-none">
-                                            <button type="button" class="btn btn-sm btn-danger" title="Elimina" aria-label="Elimina" @click="sheet_delete(_layout_i, _part_i, _section_i, _paragraph_i)">
-                                                <i class="bi bi-trash"></i>
-                                            </button>
-                                        </div>
-                                        <div class="form-control"
-                                             :class="{ 'is-empty': !_paragraph.text?.length }"
-                                             data-placeholder="Inserisci il testo..."
-                                             :data-pid="_paragraph.id"
-                                             contenteditable="true"
-                                             @blur="(e)=> sheet_update([_layout_i, _part_i, _section_i, _paragraph_i], 'text', e)"
-                                             @input="toggleEmpty"
-                                             @keydown.enter.exact.prevent="paragraph_enter(_layout_i, _part_i, _section_i, _paragraph_i)">
-                                            {{ _paragraph.text || '' }}
+                                    <div @click.stop="INTERACTIONS.set_coordinates([_layout_i, _part_i, _section_i, _paragraph_i])" 
+                                        :class="['position-relative mx-auto my-1 text-reset', _paragraph.className, { 'is-selected': INTERACTIONS.is_target(_layout_i, _part_i, _section_i, _paragraph_i) }]" 
+                                        data-element="paragraph">
+                                        <!-- toolbar -->
+                                        <ToolButton :target="[_layout_i, _part_i, _section_i, _paragraph_i]" />
+
+                                        <div class="d-flex gap-2 align-items-center">
+                                            <i :class="['ms-1 bi', _paragraph.icon]"></i>
+                                            <div class="form-control"
+                                                 :data-pid="_paragraph.id"
+                                                 contenteditable="true"
+                                                 @blur="(e)=> app.sheet_update([_layout_i, _part_i, _section_i, _paragraph_i], 'text', e)"
+                                                 @keydown.enter.exact.prevent="app.paragraph_enter(_layout_i, _part_i, _section_i, _paragraph_i)">
+                                                
+                                                {{ _paragraph.text || 'Testo' }}
+                                            </div>
                                         </div>
                                     </div>
                                 </template> <!-- paragrafi -->
@@ -106,14 +95,49 @@ function toggleEmpty(e: Event) {
             </div>
         </template> <!-- sezioni -->
 
-        <!-- aggiunta sezione in coda -->
-        <ToolButton
-            v-if="sheet.sections?.length"
-            :proportions="COLUMN_PROPORTIONS"
-            :sheet_create_section="addSectionBottom"
-        />
-    </div>
+        <!-- aggiunta sezione in fondo -->
+        <div class="d-flex justify-content-center py-2">
+            <button type="button"
+                    data-bs-toggle="modal"
+                    data-bs-target="#add-section-modal"
+                    class="btn btn-outline-primary rounded-circle shadow fs-5"
+                    aria-label="Aggiungi sezione" title="Aggiungi sezione">
+                <i class="bi bi-plus-lg"></i>
+            </button>
+        </div>
+    </main>
+
+
+
+    <!-- BOTTOMBAR -->
+    <footer v-if="!!INTERACTIONS.target_node && INTERACTIONS.node_coordinates.length" 
+            class="position-fixed bottom-0 start-0 z-2 w-100"
+            @click.stop>
+        <div class="p-1 mx-auto w-75 text-bg-dark rounded">
+            <div class="d-flex gap-2">
+                <div class="flex-grow-1">
+                    <label for="className">Classe bootstrap</label>
+                    <input 
+                        v-model="INTERACTIONS.target_node!.className" 
+                        type="text" 
+                        class="form-control" 
+                        id="className"
+                        placeholder="es: col-sm-6 col-md-4">
+                </div>
+                <div class="flex-grow-1">
+                    <label for="icon">Icona</label>
+                    <select v-model="INTERACTIONS.target_node!.icon" 
+                            class="form-select" 
+                            id="icon">
+                        <option value="" selected>Nessuna icona</option>
+                        <option v-for="i in bootstrapIcons" :key="i.name" :value="`bi ${i.icon}`">
+                            {{ i.name }}
+                        </option>
+                    </select>
+                </div>
+            </div>
+        </div>
+    </footer>
 
 </section>
 </template>
-<style scoped src="./_cv_style.css"></style>

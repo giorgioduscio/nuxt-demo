@@ -1,14 +1,10 @@
-[data-element] {
-    margin: 5px auto;
+/* solo ciò che Bootstrap non copre: outline, toolbar, editor */
 
-    position: relative;
+[data-element] {
     min-height: 30px;
 }
-/* le colonne bootstrap (col-*) devono tenere la width impostata dal grid */
-[data-element]:not([class*="col-"]) {
-    width: 99%;
-}
-[data-element]:hover:not(:has([data-element]:hover)){
+[data-element]:hover:not(:has([data-element]:hover)),
+[data-element].is-selected {
     outline-width: 3px;
     outline-style: dashed;
     background-color: #88888833;
@@ -26,15 +22,9 @@
                 outline-color: green;
             }
 
-/* toolbar contestuale */
-[data-toolbar] {
-    position: absolute;
-    top: -30px;
-    left: 0;
-    z-index: 2;
-    display: flex;
-    gap: 2px;
 
+/* visibilità toolbar */
+[data-toolbar] {
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
@@ -42,10 +32,13 @@
 }
     /* il padre è hover (non c'è un figlio in hover) */
     [data-element]:hover:not(:has([data-element]:hover)) > [data-toolbar],
+    /* elemento selezionato (target_node) */
+    [data-element].is-selected > [data-toolbar],
     /* quando l'input dentro il paragrafo ha il focus */
     [data-element]:has(> .form-control:focus) > [data-toolbar],
-    /* quando la toolbar è hover o focus-within */
+    /* quando il cursore è sulla toolbar */
     [data-toolbar]:hover,
+    /* quando la toolbar ha il focus */
     [data-toolbar]:focus-within {
         opacity: 1;
         visibility: visible;
@@ -66,12 +59,4 @@
     outline: none;
     box-shadow: none;
     border-color: transparent;
-}
-.form-control.is-empty::before {
-    content: attr(data-placeholder);
-    color: #6c757d;
-    pointer-events: none;
-    position: absolute;
-    top: 5px;
-    left: 5px;
 }

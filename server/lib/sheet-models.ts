@@ -45,3 +45,4 @@ export const SheetSchema = object({
 
 // Tipo TypeScript derivato dallo schema
 export type Sheet = InferOutput<typeof SheetSchema>;
+export type SheetNode = Sheet['sections'][0];
