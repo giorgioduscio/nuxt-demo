@@ -1,193 +1,448 @@
+/**
+ * MODULO TOAST - GESTIONE DI NOTIFICHE TEMPORANEE
+ *
+ * Questo modulo fornisce un'implementazione indipendente per la creazione
+ * e gestione di toast (notifiche temporanee) che appaiono in sovrapposizione
+ * all'interfaccia utente.
+ *
+ * Non richiede librerie esterne né dipendenze da framework CSS.
+ * Il componente utilizza esclusivamente API native JavaScript e CSS.
+ *
+ * ESEMPI D'USO:
+ *
+ *   toast.success("Operazione completata con successo!");
+ *   toast.danger("Errore: impossibile salvare i dati.");
+ *   toast.info("Nuovo messaggio ricevuto.");
+ *   toast.primary("Notifica personalizzata", 5000);
+ *   toast.warning("Attenzione!", 0);
+ *
+ * 
+ * 
+ * CARATTERISTICHE PRINCIPALI:
+ *
+ * - Supporto per 6 tipi di toast:
+ *   primary, secondary, danger, success, warning, info.
+ *
+ * - Singleton pattern:
+ *   Un'unica istanza di ToastManager gestisce tutte le notifiche.
+ *
+ * - Rendering indipendente:
+ *   Non richiede Bootstrap o altre librerie esterne.
+ *
+ * - Personalizzazione colori:
+ *   Ogni tipologia di toast dispone di un colore di sfondo
+ *   e di un colore del testo dedicato.
+ *
+ * - Durata personalizzabile:
+ *   Possibilità di specificare la durata di visualizzazione
+ *   di ogni notifica. Il valore predefinito è 3000 ms.
+ *
+ * - Chiusura manuale:
+ *   Ogni toast dispone di un pulsante X per la chiusura immediata.
+ *
+ * - Chiusura automatica:
+ *   Il toast viene rimosso automaticamente allo scadere
+ *   della durata impostata. Impostando la durata a 0,
+ *   la chiusura automatica viene disabilitata.
+ *
+ * - Animazioni fluide:
+ *   Transizioni CSS per la comparsa e la scomparsa
+ *   delle notifiche.
+ *
+ * - Gestione simultanea:
+ *   Possibilità di visualizzare più toast contemporaneamente,
+ *   organizzati verticalmente.
+ *
+ * - Accessibilità:
+ *   Supporto per attributi ARIA, etichette accessibili
+ *   e preferenze di movimento ridotto.
+ *
+ * - Compatibilità SSR:
+ *   Protezione dall'esecuzione delle API DOM durante
+ *   il rendering server-side (es. Nuxt).
+ *
+ * - Sicurezza:
+ *   I messaggi vengono inseriti tramite textContent
+ *   per evitare l'iniezione di codice HTML/JavaScript.
+ *
+ *
+ *
+ * METODI DISPONIBILI:
+ *
+ * - toast.primary(messaggio, durata):
+ *   Mostra un toast primary.
+ *
+ * - toast.secondary(messaggio, durata):
+ *   Mostra un toast secondary.
+ *
+ * - toast.danger(messaggio, durata):
+ *   Mostra un toast danger.
+ *
+ * - toast.success(messaggio, durata):
+ *   Mostra un toast success.
+ *
+ * - toast.warning(messaggio, durata):
+ *   Mostra un toast warning.
+ *
+ * - toast.info(messaggio, durata):
+ *   Mostra un toast info.
+ *
+ * Il parametro durata è espresso in millisecondi (predefinito 3000 ms).
+ * Il valore 0 disabilita la chiusura automatica.
+ *
+ *
+ * IMPLEMENTAZIONE INTERNA:
+ *
+ * - ToastManager.getInstance():
+ *   Ottiene l'istanza singleton del gestore.
+ *
+ * - ToastManager.show(messaggio, colore, durata):
+ *   Crea e mostra un toast con il messaggio, il colore
+ *   e la durata specificati.
+ *
+ * - getContainer():
+ *   Recupera o crea il container DOM condiviso
+ *   che ospita le notifiche.
+ *
+ * - injectStyle():
+ *   Inietta gli stili CSS necessari per i toast custom.
+ *
+ * - closeToast():
+ *   Gestisce la chiusura manuale o automatica
+ *   e la relativa animazione di uscita.
+ *
+ *
+ * DIPENDENZE:
+ *
+ * - TypeScript
+ * - JavaScript DOM API
+ * - CSS nativo
+ *
+ * Nessuna dipendenza da Bootstrap o altri framework.
+ */
 
-// Funzione di utilità per mantenere la sintassi originale
+// API pubblica
 export const toast = {
-  primary(messaggio: string) {
-    ToastManager.getInstance().show(messaggio, 'primary');
+  primary(messaggio: string, durata = 3000) {
+    ToastManager.getInstance().show(messaggio, 'primary', durata);
   },
-  danger(messaggio: string) {
-    ToastManager.getInstance().show(messaggio, 'danger');
+  danger(messaggio: string, durata = 3000) {
+    ToastManager.getInstance().show(messaggio, 'danger', durata);
   },
-  secondary(messaggio: string) {
-    ToastManager.getInstance().show(messaggio, 'secondary');
+  secondary(messaggio: string, durata = 3000) {
+    ToastManager.getInstance().show(messaggio, 'secondary', durata);
   },
-  success(messaggio: string) {
-    ToastManager.getInstance().show(messaggio, 'success');
+  success(messaggio: string, durata = 3000) {
+    ToastManager.getInstance().show(messaggio, 'success', durata);
   },
-  warning(messaggio: string) {
-    ToastManager.getInstance().show(messaggio, 'warning');
+  warning(messaggio: string, durata = 3000) {
+    ToastManager.getInstance().show(messaggio, 'warning', durata);
   },
-  info(messaggio: string) {
-    ToastManager.getInstance().show(messaggio, 'info');
+  info(messaggio: string, durata = 3000) {
+    ToastManager.getInstance().show(messaggio, 'info', durata);
   },
 } as const;
 
-type ToastColor = 'primary' | 'secondary' | 'danger' | 'success' | 'warning' | 'info';
+type ToastColor =
+  | 'primary'
+  | 'secondary'
+  | 'danger'
+  | 'success'
+  | 'warning'
+  | 'info';
 
 class ToastManager {
   private static instance: ToastManager;
-  private toastPool: HTMLElement[] = [];
-  private readonly MAX_POOL_SIZE = 5;
-  private styleInjected = false;
-  private colors = {
-    primary: '#007bff',
-    secondary: '#6c757d',
-    danger: '#dc3545',
-    success: '#198754',
-    warning: '#ffc107',
-    info: '#0dcaf0'
+
+  private readonly ANIMATION_DURATION = 400;
+
+  // Schema colori
+  private colors: Record<ToastColor, { bg: string; text: string }> = {
+    primary:   { bg: '#0d6efd', text: '#ffffff' },
+    secondary: { bg: '#6c757d', text: '#ffffff' },
+    danger:    { bg: '#dc3545', text: '#ffffff' },
+    success:   { bg: '#198754', text: '#ffffff' },
+    warning:   { bg: '#ffc107', text: '#000000' },
+    info:      { bg: '#0dcaf0', text: '#000000' }
   };
-  // Cache per i messaggi recenti
-  private messageCache = new Set<string>();
-  private readonly MAX_CACHE_SIZE = 10;
-  private readonly CACHE_CLEANUP_DELAY = 5000; // 5 secondi
 
   private constructor() {}
 
-  // Metodo per ottenere l'istanza singleton
+  // Singleton
   public static getInstance(): ToastManager {
     if (!ToastManager.instance) {
       ToastManager.instance = new ToastManager();
     }
+
     return ToastManager.instance;
   }
 
-  // Recupera un elemento dal pool o ne crea uno nuovo
-  private getToastElement(): HTMLElement {
-    return this.toastPool.pop() || document.createElement('div');
-  }
-
-  // Rilascia un elemento nel pool
-  private releaseToastElement(el: HTMLElement): void {
-    if (this.toastPool.length < this.MAX_POOL_SIZE) {
-      el.className = 'toast-notification';
-      this.toastPool.push(el);
-    }
-  }
-
-  // Inietta lo stile CSS se non già fatto
+  // CSS
   private injectStyle(): void {
-    if (!this.styleInjected) {
-      const style = document.createElement('style');
-      style.textContent = `
-        .toast-notification {
-          padding: 15px 20px;
-          margin: 0 auto;
-          position: fixed;
-          top: 20px;
-          left: 50%;
-          transform: translateX(-50%);
-          max-width: 500px;
-          z-index: 2001;
-          transition: opacity 0.3s ease;
-          opacity: 1;
-          white-space: nowrap;
-          background-color: ${this.colors.secondary};
-          color: #fff;
-          border-radius: 8px;
-          box-shadow: 0 4px 6px rgba(0,0,0,0.3);
-          font-size: 14px;
-        }
-        .toast-notification.fade-out {
-          opacity: 0;
-        }
-      `;
-      document.head.appendChild(style);
-      this.styleInjected = true;
-    }
-  }
+    if (typeof document === 'undefined') return;
 
-  // Aggiunge un messaggio alla cache e ne programma la rimozione
-  private addToCache(message: string): void {
-    this.messageCache.add(message);
-    setTimeout(() => {
-      this.messageCache.delete(message);
-    }, this.CACHE_CLEANUP_DELAY);
-  }
-
-  // Verifica se il messaggio è già stato mostrato di recente
-  private isMessageDuplicate(message: string): boolean {
-    return this.messageCache.has(message);
-  }
-
-  public show(message: string, color: ToastColor = "secondary"): void {
-    // Controllo duplicati: se il messaggio è già nella cache, non mostrare il toast
-    if (this.isMessageDuplicate(message)) {
+    if (document.getElementById('custom-toast-styles')) {
       return;
     }
 
-    // Aggiungi il messaggio alla cache
-    this.addToCache(message);
+    const style = document.createElement('style');
+    style.id = 'custom-toast-styles';
 
-    const bootstrapGlobal = (window as any).bootstrap;
-    const isBootstrap5 = typeof bootstrapGlobal !== 'undefined' && bootstrapGlobal.Toast;
+    style.textContent = `
+      .toast-container-custom {
+        position: fixed;
+        top: 20px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 10001;
 
-    if (isBootstrap5) {
-      let container = document.getElementById('bs-toast-container');
-      if (!container) {
-        container = document.createElement('div');
-        container.id = 'bs-toast-container';
-        container.className = 'toast-container position-fixed top-0 start-50 translate-middle-x p-3';
-        container.style.zIndex = '10001';
-        document.body.appendChild(container);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+
+        width: max-content;
+        max-width: calc(100% - 30px);
+
+        pointer-events: none;
       }
 
-      const isLightColor = color === 'warning' || color === 'info';
-      const textColor = isLightColor ? 'text-dark' : 'text-white';
-      const closeBtnColor = isLightColor ? '' : 'btn-close-white';
+      .toast-notification {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
 
-      const toastEl = document.createElement('div');
-      toastEl.className = `toast align-items-center ${textColor} bg-${color} border-0 mb-2`;
-      toastEl.setAttribute('role', 'alert');
-      toastEl.setAttribute('aria-live', 'assertive');
-      toastEl.setAttribute('aria-atomic', 'true');
+        min-width: 250px;
+        max-width: 500px;
+        padding: 14px 16px;
 
-      toastEl.innerHTML = `
-        <div class="d-flex">
-          <div class="toast-body fs-6">
-            ${message}
-          </div>
-          <button type="button" class="btn-close ${closeBtnColor} me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
-        </div>
-      `;
+        border: 1px solid rgba(0, 0, 0, 0.05);
+        border-radius: 6px;
 
-      container.appendChild(toastEl);
-      const bsToast = new bootstrapGlobal.Toast(toastEl, { delay: 3000 });
+        font-size: 14px;
+        line-height: 1.5;
 
-      toastEl.addEventListener('hidden.bs.toast', () => {
-        toastEl.remove();
-        if (container && container.childNodes.length === 0) {
-          container.remove();
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+
+        opacity: 0;
+        transform: translateY(-20px);
+
+        transition:
+          opacity 0.4s ease,
+          transform 0.4s ease;
+
+        pointer-events: auto;
+        overflow-wrap: anywhere;
+      }
+
+      .toast-notification.show {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      .toast-notification.hide {
+        opacity: 0;
+        transform: translateY(-20px);
+      }
+
+      .toast-notification-body {
+        flex: 1;
+      }
+
+      .toast-notification-close {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+
+        width: 32px;
+        height: 32px;
+        padding: 0;
+
+        border: none;
+        background: transparent;
+
+        color: inherit;
+        font-size: 30px;
+        font-weight: 300;
+        line-height: 1;
+
+        cursor: pointer;
+        opacity: 0.8;
+        flex-shrink: 0;
+
+        transition: opacity 0.2s ease;
+      }
+
+      .toast-notification-close:hover {
+        opacity: 1;
+      }
+
+      .toast-notification-close:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 2px;
+        border-radius: 3px;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .toast-notification {
+          transition: none;
         }
-      }, { once: true });
+      }
+    `;
 
-      bsToast.show();
+    document.head.appendChild(style);
+  }
+
+  // Container
+  private getContainer(): HTMLElement | null {
+    if (typeof document === 'undefined') {
+      return null;
+    }
+
+    let container = document.getElementById(
+      'custom-toast-container'
+    );
+
+    if (!container) {
+      container = document.createElement('div');
+
+      container.id = 'custom-toast-container';
+      container.className = 'toast-container-custom';
+
+      document.body.appendChild(container);
+    }
+
+    return container;
+  }
+
+  // Creare e mostrare toast
+  public show(
+    message: string,
+    color: ToastColor = 'secondary',
+    duration = 3000
+  ): void {
+
+    // Protezione SSR Nuxt
+    if (typeof document === 'undefined') {
       return;
     }
 
-    // FALLBACK: Logica custom
     this.injectStyle();
 
-    const notificaEl = this.getToastElement();
-    notificaEl.className = 'toast-notification';
-    notificaEl.style.backgroundColor = this.colors[color];
-    notificaEl.textContent = message;
+    const container = this.getContainer();
 
-    document.body.appendChild(notificaEl);
+    if (!container) return;
 
-    requestAnimationFrame(() => {
+    const toastEl = document.createElement('div');
+
+    toastEl.className = 'toast-notification';
+
+    // Applica background e colore del testo
+    toastEl.style.backgroundColor = this.colors[color].bg;
+    toastEl.style.color = this.colors[color].text;
+
+    toastEl.setAttribute('role', 'status');
+    toastEl.setAttribute('aria-live', 'polite');
+    toastEl.setAttribute('aria-atomic', 'true');
+
+    // Corpo
+    const body = document.createElement('div');
+    body.className = 'toast-notification-body';
+    body.textContent = message;
+
+    // Pulsante chiusura
+    const closeBtn = document.createElement('button');
+
+    closeBtn.type = 'button';
+    closeBtn.className = 'toast-notification-close';
+    closeBtn.innerHTML = '&times;';
+    closeBtn.setAttribute('aria-label', 'Chiudi notifica');
+
+    toastEl.appendChild(body);
+    toastEl.appendChild(closeBtn);
+
+    container.appendChild(toastEl);
+
+    let closed = false;
+
+    let hideTimeout: ReturnType<typeof setTimeout> | undefined;
+
+    // Chiusura toast
+    const closeToast = () => {
+      if (closed) return;
+
+      closed = true;
+
+      if (hideTimeout) {
+        clearTimeout(hideTimeout);
+      }
+
+      toastEl.classList.remove('show');
+      toastEl.classList.add('hide');
+
       setTimeout(() => {
-        notificaEl.classList.add('fade-out');
-        setTimeout(() => {
-          if (notificaEl.parentNode) {
-            document.body.removeChild(notificaEl);
-          }
-          this.releaseToastElement(notificaEl);
-        }, 300);
-      }, 3000);
+        toastEl.remove();
+
+        // Rimuove il container quando non contiene più toast
+        if (container.childElementCount === 0) {
+          container.remove();
+        }
+      }, this.ANIMATION_DURATION);
+    };
+
+    // Chiusura manuale
+    closeBtn.addEventListener('click', closeToast);
+
+    // Animazione ingresso
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        toastEl.classList.add('show');
+      });
     });
+
+    // Chiusura automatica
+    if (duration > 0) {
+      hideTimeout = setTimeout(closeToast, duration);
+    }
   }
 }
 
+
+
+
+/**
+# MODULO AGREE - GESTIONE DI MODAL DI CONFERMA
+Questo modulo fornisce un'implementazione per la creazione di finestre di dialogo modali
+che richiedono una conferma da parte dell'utente (simile a `confirm()` nativo, ma personalizzabile).
+Supporta sia l'implementazione nativa che l'integrazione con Bootstrap 5.
+
+CARATTERISTICHE PRINCIPALI:
+- Supporto per **5 tipi di pulsanti**: primary, secondary, danger, success, warning, info.
+- **Promise-based**: Restituisce una Promise che si risolve con `true` (OK) o `false` (Annulla).
+- **Personalizzazione del testo**: Messaggio e testo del pulsante di conferma modificabili.
+- **Fallback custom**: Se Bootstrap 5 non è disponibile, utilizza un'implementazione CSS/JS pura.
+- **Animazioni fluide**: Transizioni per la comparsa e la scomparsa del modal.
+- **Accessibilità**: Supporto per attributi ARIA (`role="dialog"`, `aria-modal`).
+
+ESEMPI D'USO:
+  const response = await agree.danger("Sei sicuro di voler eliminare questo elemento?", "Elimina");
+  if (response) {
+    // Azione confermata
+  }
+
+METODI DISPONIBILI:
+- agree.primary(messaggio, testoPulsante): Mostra un modal con pulsante primary.
+- agree.success(messaggio, testoPulsante): Mostra un modal con pulsante verde (successo).
+- agree.danger(messaggio, testoPulsante): Mostra un modal con pulsante rosso (pericoloso).
+- agree.warning(messaggio, testoPulsante): Mostra un modal con pulsante arancione (avviso).
+- agree.info(messaggio, testoPulsante): Mostra un modal con pulsante blu (informazione).
+
+IMPLEMENTAZIONE INTERNA:
+- executeAgree(messaggio, testoPulsante, colore): Funzione principale che gestisce la creazione
+  e la visualizzazione del modal, restituendo una Promise.
+- In Bootstrap 5: Utilizza `bootstrap.Modal` per creare un modal nativo.
+- Fallback custom: Crea un modal personalizzato con stili CSS e gestione degli eventi.
+*/
 
 //  funzione che imita confirm()
 export const agree = {

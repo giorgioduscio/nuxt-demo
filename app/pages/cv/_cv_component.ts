@@ -1,4 +1,5 @@
 import type { Sheet } from '~~/server/lib/sheet-models.ts'
+import { toast } from '~~/tools/feedbacksUI'
 
 // nodo della gerarchia a qualsiasi profondità:
 // lo schema è fisso a 4 livelli, ma questi metodi lavorano su sotto-alberi generici
@@ -205,7 +206,8 @@ export const useCvSheet = defineStore('cv-sheet', () => {
 
   // titolo del documento
   watchEffect(() => {
-    if (cv.sheet.value) document.title = `CV - ${cv.sheet.value.title || ''}`
+    if (cv.sheet.value) document.title = `CV - ${cv.sheet.value.title || ''}`;
+    toast.warning("Pagina in sviluppo")
   })
 
   return cv
