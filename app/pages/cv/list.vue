@@ -114,7 +114,8 @@ onMounted(()=>{
 </script>
 
 <template>
-  <main style="min-height: 100vh;">
+  <Navbar />
+  <section style="min-height: 100vh;">
 
     <!-- HEADER -->
     <header class="mb-3 text-bg-dark">
@@ -131,7 +132,7 @@ onMounted(()=>{
 
 
     <!-- TOOLS -->
-    <section id="tools" class="container">
+    <section id="tools" class="px-2 container">
       <div class="row g-3 justify-content-center">
         <!-- SEARCH -->
         <form @submit.prevent class="col-12 col-md-4">
@@ -168,7 +169,7 @@ onMounted(()=>{
 
     <!-- SHEET CARDS -->
     <section id="sheets" class="container">
-      <div class="py-3 row g-3 justify-content-center">
+      <div class="py-3 d-flex gap-2 flex-wrap justify-content-center">
         <!-- vuoto -->
         <div v-if="filteredSheets?.length === 0" class="col-12">
           <div class="alert alert-info">
@@ -177,7 +178,8 @@ onMounted(()=>{
         </div>
 
         <!-- card -->
-        <article v-for="sheet in filteredSheets" :key="sheet.id" class="col-6 col-md-4 col-lg-3">
+        <article v-for="sheet in filteredSheets" :key="sheet.id" 
+                  class="flex-grow-1" style="min-width: 100px;">
           <div class="text-bg-dark shadow rounded overflow-hidden position-relative">
             <!-- CHECKBOX -->
             <div class="position-absolute top-0 start-0 p-2 z-index-1">
@@ -189,7 +191,7 @@ onMounted(()=>{
             </div>
 
             <!-- immagine -->
-            <a :href="`/cv/${sheet.id}`" class="w-100 d-flex flex-column align-items-center justify-content-center p-4" 
+            <a :href="`/cv/${sheet.id}`" class="w-100 d-flex flex-column align-items-center justify-content-center" 
                  style="min-height: 140px;">
               <i class="bi bi-file-earmark-text display-4 mb-2 text-white"></i>
             </a>
@@ -198,8 +200,8 @@ onMounted(()=>{
             <div class="w-100 position-absolute bottom-0 bg-gradient">
               <div class="d-grid align-items-center" style="grid-template-columns: 1fr auto;">
 
-                <a :href="`/cv/${sheet.id}`" class="ps-3 text-white text-decoration-none">
-                  <h5 class="m-0 text-truncate">{{ sheet.title }}</h5>
+                <a :href="`/cv/${sheet.id}`" class="ps-3 text-white text-decoration-none text-truncate">
+                  <h6 class="m-0">{{ sheet.title }}</h6>
                 </a>
 
                 <div class="dropdown">
@@ -227,7 +229,7 @@ onMounted(()=>{
     </section>
 
     
-  </main>
+  </section>
 </template>
 
 <style scoped>

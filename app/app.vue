@@ -16,11 +16,10 @@ onBeforeMount(()=>{
 
 main
     flex: 1
-
 </style>
+
 <template>
   <div class="layout text-white">
-    <Navbar />
     <main>
       <NuxtPage />
     </main>

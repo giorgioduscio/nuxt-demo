@@ -96,6 +96,7 @@ definePageMeta({
 
 </script>
 <template>
+  <Navbar />
   <section>
     <!-- HEADER -->
     <div class="p-2 mb-3 text-bg-primary">

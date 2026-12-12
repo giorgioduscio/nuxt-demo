@@ -51,7 +51,7 @@
 
 <section v-if="CV.sheet" @click="INTERACTIONS.set_coordinates()" >
     <!-- header -->
-    <header class="py-2 text-bg-dark">
+    <header class="sticky-top py-2 text-bg-dark">
         <div class="px-0 container d-flex align-items-center">
             <NuxtLink to="/cv/list" class="px-2 btn btn-dark" title="Indietro">
                 <i class="bi bi-chevron-left"></i>

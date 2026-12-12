@@ -22,6 +22,7 @@ const counters =[
 
 </script>
 <template>
+  <Navbar />
   <section class="container p-0">  
     <!-- 2) VARIABILI -->
     <details open class="my-5 p-2 text-bg-dark border rounded">

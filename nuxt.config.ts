@@ -9,6 +9,7 @@ export default defineNuxtConfig({
   devtools: { enabled: true },
   app: {
     head: {
+      htmlAttrs: { 'data-bs-theme': 'dark' },
       link: [
         { rel: 'icon', type: 'image/png', href: '/racoon-logo.png' }
       ]

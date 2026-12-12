@@ -102,6 +102,7 @@ definePageMeta({
 </script>
 
 <template>
+  <Navbar />
   <div class="container py-5">
     <!-- Hero Section -->
     <div class="row justify-content-center mb-5">
