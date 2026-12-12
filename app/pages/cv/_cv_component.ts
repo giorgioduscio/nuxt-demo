@@ -1,34 +1,26 @@
-import type { Sheet } from '~~/server/lib/sheet-models.ts'
+import type { Sheet, SheetNode } from '~~/server/lib/sheet-models.ts'
+import { ui_addCopyFeedback, ui_copy, ui_download, ui_paste, ui_upload } from '~~/tools/feedbacksUI'
 import { toast } from '~~/tools/feedbacksUI'
 
-// nodo della gerarchia a qualsiasi profondità:
-// lo schema è fisso a 4 livelli, ma questi metodi lavorano su sotto-alberi generici
-type SheetTreeNode = {
-  id: string
-  className: string
-  icon: string
-  type: string
-  text: string
-  sections: SheetTreeNode[]
-}
-
-// si occupa delle operazioni sui nodi
-export const useCvSheet = defineStore('cv-sheet', () => {
+// store della pagina CV: un'unica istanza con 3 aree di responsabilità
+// CV = operazioni sul foglio, INTERACTIONS = interazione utente, SHARE = copia/incolla
+export const useCvComponent = defineStore('cv-component', () => {
   const route = useRoute()
-  const cv = new class {
+
+  // CV: fetch della sheet e operazioni sui nodi della gerarchia
+  const CV = new class {
     // READ
     id = ref(route.params.id as string)
-    readonly read = useFetch<Sheet>(() => `/api/sheets/${this.id.value}`, { deep: true })
-    sheet = computed(() => this.read.data.value)
+    sheet = useFetch<Sheet>(() => `/api/sheets/${this.id.value}`, { deep: true }).data
     GDPR_TEXT = 'Autorizzo il trattamento dei miei dati personali presenti nel CV ai sensi del Decreto Legislativo 30 giugno 2003, n. 196 "Codice in materia di protezione dei dati personali" e dell\'art. 13 del GDPR (Regolamento UE 2016/679).'
 
     // trova un elemento in base alle coordinate (indici di path nella gerarchia)
-    find_element = (...coords: number[]): SheetTreeNode | undefined => {
+    find_element = (...coords: number[]): SheetNode | undefined => {
       if (!this.sheet.value) {
         console.error('Sheet not found')
         return undefined
       }
-      let el: SheetTreeNode | undefined = this.sheet.value as unknown as SheetTreeNode
+      let el: SheetNode | undefined = this.sheet.value as unknown as SheetNode
       for (const i of coords) {
         el = el?.sections[i]
         if (!el) {
@@ -40,7 +32,7 @@ export const useCvSheet = defineStore('cv-sheet', () => {
     }
 
     // nodo vuoto della gerarchia sheet (py-2 di default, i paragrafi passano '')
-    empty_node = (className = 'py-2'): SheetTreeNode => {
+    empty_node = (className = 'py-2'): SheetNode => {
       return {
         id: crypto.randomUUID(),
         className,
@@ -55,7 +47,7 @@ export const useCvSheet = defineStore('cv-sheet', () => {
     // coords = indici per scendere la gerarchia (layout > part > section > paragraph).
     // i livelli intermedi mancanti vengono creati automaticamente;
     // l'ultimo numero è la posizione di inserimento: < 0 → in cima (unshift), altrimenti splice(index, 0, node)
-    sheet_create = (...coords: number[]): SheetTreeNode | undefined => {
+    sheet_create = (...coords: number[]): SheetNode | undefined => {
       if (!this.sheet.value) {
         console.error('Sheet not found')
         return undefined
@@ -66,7 +58,7 @@ export const useCvSheet = defineStore('cv-sheet', () => {
       }
 
       // scende la gerarchia creando i livelli mancanti
-      let parent = this.sheet.value as unknown as SheetTreeNode
+      let parent = this.sheet.value as unknown as SheetNode
       for (const i of coords.slice(0, -1)) {
         const idx = i < 0 ? 0 : i
         if (!parent.sections[idx]) parent.sections[idx] = this.empty_node()
@@ -89,7 +81,7 @@ export const useCvSheet = defineStore('cv-sheet', () => {
       const row = this.empty_node()
       row.className = 'row py-2'
 
-      let firstParagraph: SheetTreeNode | null = null
+      let firstParagraph: SheetNode | null = null
       columns.forEach((colClass) => {
         const column = this.empty_node()
         column.className = `${colClass} py-2`
@@ -117,7 +109,7 @@ export const useCvSheet = defineStore('cv-sheet', () => {
       if (!this.sheet.value.sections) this.sheet.value.sections = []
 
       const { row, firstParagraph } = this.build_row(columns)
-      ;(this.sheet.value.sections as unknown as SheetTreeNode[]).splice(position, 0, row)
+      ;(this.sheet.value.sections as unknown as SheetNode[]).splice(position, 0, row)
       await nextTick()
       this.focus_paragraph(firstParagraph)
       return row
@@ -179,7 +171,7 @@ export const useCvSheet = defineStore('cv-sheet', () => {
     }
 
     // porta il focus nel paragrafo (fine del contenuto) usando data-pid
-    focus_paragraph = (node: SheetTreeNode | null | undefined) => {
+    focus_paragraph = (node: SheetNode | null | undefined) => {
       if (!node) return console.error("nodo non trovato");
       const el = document.querySelector<HTMLElement>(`[data-pid="${node.id}"]`)
       if (!el) return console.error("Elemento non trovato");
@@ -204,22 +196,9 @@ export const useCvSheet = defineStore('cv-sheet', () => {
     }
   }
 
-  // titolo del documento
-  watchEffect(() => {
-    if (cv.sheet.value) document.title = `CV - ${cv.sheet.value.title || ''}`;
-    toast.warning("Pagina in sviluppo")
-  })
 
-  return cv
-})
-
-
-
-// si occupa di interfaccia e interazione con l'utente (selezione, doppio click, modale)
-export const useInteractions = defineStore('cv-interactions', () => {
-  const cv = useCvSheet()
-
-  return new class {
+  // INTERACTIONS: selezione elemento, doppio click, modale proporzioni
+  const INTERACTIONS = new class {
     // coords dell'elemento selezionato
     node_coordinates = ref<number[]>([])
 
@@ -249,7 +228,7 @@ export const useInteractions = defineStore('cv-interactions', () => {
 
     // nodo selezionato dall'utente (riferimento live: le modifiche al template scrivono sui dati)
     target_node = computed(() => {
-      return cv.find_element(...this.node_coordinates.value)
+      return CV.find_element(...this.node_coordinates.value)
     })
 
     // proporzione scelta nella modale:
@@ -259,7 +238,7 @@ export const useInteractions = defineStore('cv-interactions', () => {
       const columns = this.column_proportions[label as keyof typeof this.column_proportions]
       if (!columns) return console.error('Proporzione sconosciuta:', label)
       if (this.modal_function.value) this.modal_function.value(columns)
-      else cv.add_section_bottom(columns)
+      else CV.add_section_bottom(columns)
       this.modal_function.value = null
       this.modal_target.value = null
     }
@@ -267,7 +246,7 @@ export const useInteractions = defineStore('cv-interactions', () => {
     // doppio click su un elemento → crea un figlio vuoto nella posizione Y del click
     // e lo seleziona (coords = path dell'elemento cliccato)
     on_dblclick = (coords: number[], e: MouseEvent) => {
-      const parent = cv.find_element(...coords)
+      const parent = CV.find_element(...coords)
       if (!parent?.sections) return console.error('Elemento non trovato:', coords)
 
       // indice in base alla posizione Y del click: prima dei figli il cui centro è sotto il cursore
@@ -283,9 +262,94 @@ export const useInteractions = defineStore('cv-interactions', () => {
         }
       }
 
-      const node = cv.sheet_create(...coords, index)
+      const node = CV.sheet_create(...coords, index)
       if (!node) return
       this.set_coordinates([...coords, index])
     }
   }
+
+
+  // SHARE: condivisione dei dati (copia, incolla)
+  const SHARE = new class {
+    // copia l'intera sheet (JSON) negli appunti di sistema
+    async copy() {
+      if (!CV.sheet.value) return console.error('Sheet non disponibile')
+      const ok = await ui_copy(JSON.stringify(CV.sheet.value))
+      if (!ok) console.error('Copia negli appunti fallita')
+    }
+
+    // incolla la sheet dagli appunti: sostituisce tutto il contenuto,
+    // preservando solo l'id del documento corrente
+    async paste() {
+      const text = await ui_paste()
+      const current = CV.sheet.value
+      if (!text || !current) return
+
+      try {
+        const parsed = JSON.parse(text)
+        if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.sections)) {
+          throw new Error('La clipboard non contiene una sheet valida')
+        }
+        CV.sheet.value = { ...parsed, id: current.id }
+        INTERACTIONS.set_coordinates()
+      } catch (err) {
+        console.error('Incollo fallito:', err)
+      }
+    }
+
+    // scarica la sheet come file JSON
+    async download() {
+      if (!CV.sheet.value) return console.error('Sheet non disponibile')
+      const fileName = `cv-${CV.sheet.value.title || CV.id.value}`
+      ui_download.json(CV.sheet.value, fileName)
+    }
+
+    // carica una sheet da file JSON: sostituisce tutto il contenuto,
+    // preservando solo l'id del documento corrente
+    async upload() {
+      const current = CV.sheet.value
+      if (!current) return console.error('Sheet non disponibile')
+
+      try {
+        const parsed = (await ui_upload.json<Sheet>()) as Sheet | null
+        if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.sections)) {
+          throw new Error('Il file non contiene una sheet valida')
+        }
+        CV.sheet.value = { ...parsed, id: current.id }
+        INTERACTIONS.set_coordinates()
+      } catch (err) {
+        console.error('Upload fallito:', err)
+      }
+    }
+
+    buttons = [
+      {
+        label: 'Copia',
+        icon: 'bi bi-copy',
+        action: this.copy,
+        attributes: {"data-feedback": ""},
+        className: "btn btn-dark"
+      },
+      {
+        label: 'Incolla',
+        icon: 'bi bi-clipboard-data',
+        action: this.paste,
+        className: "btn btn-dark text-warning"
+      },
+      {
+        label: 'Download',
+        icon: 'bi bi-download',
+        action: this.download,
+        className: "btn btn-dark text-primary"
+      },
+      {
+        label: 'Upload',
+        icon: 'bi bi-upload',
+        action: this.upload,
+        className: "btn btn-dark text-info"
+      }
+    ]
+  }
+
+  return { CV, INTERACTIONS, SHARE }
 })

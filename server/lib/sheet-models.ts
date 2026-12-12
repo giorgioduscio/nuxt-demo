@@ -45,4 +45,13 @@ export const SheetSchema = object({
 
 // Tipo TypeScript derivato dallo schema
 export type Sheet = InferOutput<typeof SheetSchema>;
-export type SheetNode = Sheet['sections'][0];
+
+// nodo della gerarchia a qualsiasi profondità (tipo libero, usato dai metodi del client)
+export type SheetNode = {
+    id: string;
+    className: string;
+    icon: string;
+    type: string;
+    text: string;
+    sections: SheetNode[];
+};

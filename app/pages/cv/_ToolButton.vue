@@ -1,20 +1,19 @@
 <script setup lang="ts">
-import { useCvSheet, useInteractions } from './_cv_component';
+import { useCvComponent } from './_cv_component';
 
 defineOptions({
     name: 'ToolButton'
 })
 
 const props = defineProps<{ target: number[] }>()
-const app = useCvSheet()
-const INTERACTIONS = useInteractions()
+const { CV, INTERACTIONS } = useCvComponent()
 
 // apre la modale proporzioni impostando target e funzione di inserimento
 // (la modale è definita nella pagina e legge modal_target/modal_function dallo store)
 function openInsertModal(where: 'above' | 'below') {
     INTERACTIONS.modal_target = [...props.target]
     INTERACTIONS.modal_function = (columns: string[]) =>
-        app.sheet_insert_sibling(props.target, columns, where)
+        CV.sheet_insert_sibling(props.target, columns, where)
 }
 
 const toolbarButtons = computed<{ icon: string, color: string, label: string, onClick: () => any, attributes?: Record<string, string> }[]>(() => {
@@ -23,7 +22,7 @@ const toolbarButtons = computed<{ icon: string, color: string, label: string, on
             icon: 'bi-trash',
             color: 'btn-outline-danger',
             label: 'Elimina',
-            onClick: () => app.sheet_delete(...props.target)
+            onClick: () => CV.sheet_delete(...props.target)
         },
         {
             icon: 'bi-arrow-bar-up',
@@ -53,7 +52,7 @@ const toolbarButtons = computed<{ icon: string, color: string, label: string, on
      <div v-if="props.target.length"  
             data-toolbar 
             class="position-absolute start-0 z-3 d-print-none" 
-            style="top: -40px; max-width: max-content;">
+            style="top: -37px; max-width: max-content;">
         <div class=" d-flex gap-1 bg-light border shadow rounded">
             <template v-for="_button in toolbarButtons" :key="_button.label">
                 <button type="button" 

@@ -944,3 +944,458 @@ export function debounce<T extends (...args: any[]) => any>(callback: T, delay: 
     timer = setTimeout(() => callback(...args), delay) // esegue la callback dopo il delay
   }
 }
+
+
+// DOWNLOAD
+export const ui_download ={
+  text: (data:any, fileName='Backup')=> 
+    executeDownload(data, fileName, "text/plan", "txt"),
+
+  json: (data:any, fileName='Backup')=>{ 
+    const json = JSON.stringify(data, null, 2);
+    executeDownload(json, fileName, "application/json", "json")
+  },
+
+  markdown: (data:any, fileName='Backup')=> 
+    executeDownload(data, fileName, "text/markdown;charset=utf-8", "md"),
+  
+  document: (data:any, fileName='Backup')=> 
+    executeDownload(data, fileName, "application/msword", "doc"),
+}
+
+function executeDownload(data: string, fileName:string, blobType: string, fileExtention:string) {
+  const blob = new Blob([data], {
+    type: blobType,
+  });
+
+  const url = URL.createObjectURL(blob);
+
+  const a = document.createElement("a");
+  a.href = url; 
+  a.download = fileName + "." + fileExtention;
+  a.click();
+
+  URL.revokeObjectURL(url);
+}
+
+// UPLOAD
+export const ui_upload ={
+  json: <T>() => executeUpload<T>({ accept: ".json,application/json", parseJson: true }),
+  
+  markdown: () =>
+    executeUpload<string>({ accept: ".md,text/markdown" }),
+
+  
+  text: () =>
+    executeUpload<string>({ accept: ".txt,text/plain" }),
+  
+  yaml: () =>
+    executeUpload<string>({ accept: ".yaml,.yml,text/yaml,application/yaml" }),
+
+}
+
+type UploadOptions = {
+  accept?: string;
+  parseJson?: boolean;
+  multiple?: boolean;
+};
+
+async function executeUpload<T = string>({
+  accept = "*/*",
+  parseJson = false,
+  multiple = false,
+}: UploadOptions = {}): Promise<T | T[] | null> {
+  return new Promise((resolve, reject) => {
+    const input = document.createElement("input");
+
+    input.type = "file";
+    input.accept = accept;
+    input.multiple = multiple;
+
+    input.onchange = async () => {
+      try {
+        const files = Array.from(input.files ?? []);
+
+        if (files.length === 0) {
+          resolve(null);
+          return;
+        }
+
+        const readFile = async (file: File) => {
+          const text = await file.text();
+          return parseJson ? JSON.parse(text) : text;
+        };
+
+        if (multiple) {
+          const result = await Promise.all(files.map(readFile));
+          resolve(result as T[]);
+        } else if(files[0]) {
+          const result = await readFile(files[0]);
+          resolve(result as T);
+        }
+      } catch (err) {
+        reject(err);
+      }
+    };
+
+    input.click();
+  });
+}
+
+// COPIA 
+export async function ui_copy(text: string): Promise<boolean> {
+  // Try modern Clipboard API first
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (err) {
+      console.warn("Clipboard API failed, trying fallback:", err);
+    }
+  }
+
+  // Fallback for browsers that don't support Clipboard API
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.style.position = 'fixed';
+    textarea.style.left = '-999999px';
+    textarea.style.top = '-999999px';
+    document.body.appendChild(textarea);
+    textarea.select();
+    const successful = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return successful;
+  } catch (err) {
+    console.error("Fallback copy failed:", err);
+    return false;
+  }
+}
+
+// INCOLLA
+export async function ui_paste(): Promise<string | null> {
+  // Try modern Clipboard API first
+  if (navigator.clipboard && navigator.clipboard.readText) {
+    try {
+      return await navigator.clipboard.readText();
+    } catch (err) {
+      console.warn("Clipboard API failed, trying fallback:", err);
+    }
+  }
+
+  // Fallback per browser senza Clipboard API
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.style.position = 'fixed';
+    textarea.style.left = '-999999px';
+    textarea.style.top = '-999999px';
+    document.body.appendChild(textarea);
+    textarea.focus();
+    const successful = document.execCommand('paste');
+    const text = textarea.value;
+    document.body.removeChild(textarea);
+    return successful ? text : null;
+  } catch (err) {
+    console.error("Fallback paste failed:", err);
+    return null;
+  }
+}
+
+// aggiunge un feedback a tutti i pulsanti di copia
+export function ui_addCopyFeedback(e: Event){
+  // cerca il pulsante container
+  const copyButton = (e.target as HTMLElement).closest("[data-feedback]");
+  if(!copyButton) return;
+
+  // cerca l'icona
+  const copyIcon = copyButton.querySelector("i.bi-copy");     
+  if(!copyIcon || !copyIcon.classList.contains("bi-copy")) return;
+  
+  // rimuove bi-copy e aggiunge bi-check
+  copyIcon.classList.remove("bi-copy");
+  copyIcon.classList.add("bi-check-lg");
+  
+  // rimuove bi-check e aggiunge bi-copy
+  setTimeout(() => {
+    copyIcon.classList.remove("bi-check-lg");
+    copyIcon.classList.add("bi-copy");
+  }, 1500); 
+}
+
+
+/**
+ * Inizializza la funzionalità di scroll automatico verso l'input attivo
+ * Quando si preme un tasto, la pagina scorre per mantenere l'input visibile
+ */
+export function ui_initScrollToInput() {  
+  // Rileva se siamo su mobile (larghezza <= 768px o touch support)
+  function isMobile() {
+    return window.innerWidth <= 768 || 'ontouchstart' in window;
+  };
+
+  // Logica di scroll (estratta per essere riusabile)
+  function _scrollElementIntoView(target: HTMLElement) {
+    // Esegui solo su mobile
+    if (!isMobile()) {
+      return;
+    }
+
+    // Usa setTimeout per aspettare che la tastiera si apra
+    setTimeout(() => {
+      // Usa scrollIntoView per centrare l'elemento
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+      // Aggiusta l'offset dopo lo scroll (80px dal top)
+      setTimeout(() => {
+        const currentScrollY = window.scrollY;
+        const adjustedY = currentScrollY - 80;
+        window.scrollTo({ top: adjustedY, behavior: 'smooth' });
+      }, 100);
+    }, 300);
+  };
+
+  // Handler per il focus su input/textarea
+  function _scrollIntoElement(e: Event)  {
+    const target = e.target as HTMLElement;
+    
+    // Verifica se è un input o textarea
+    if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
+      return;
+    }
+
+    _scrollElementIntoView(target);
+  };
+
+  // Handler per i tasti (frecce direzionali e Tab)
+  function _scrollOnKeydown(e: KeyboardEvent) {
+    const keys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'];
+    if (!keys.includes(e.key)) {
+      return;
+    }
+    const target = document.activeElement as HTMLElement | null;
+    if (!target || (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA')) {
+      return;
+    }
+    _scrollElementIntoView(target);
+  };
+
+  // Aggiungi listener per focusin (bubble version di focus)
+  document.addEventListener('focusin', _scrollIntoElement, true);
+  document.addEventListener('keydown', _scrollOnKeydown, true);
+}
+
+/**
+ * Inizializza la funzionalità di popover per il title attribute
+ * Quando si tiene premuto un pulsante (mousedown), mostra un popover con il title
+ */
+export function ui_initTitlePopover() {
+  // Inietta gli stili CSS per il popover
+  if (!document.getElementById('title-popover-styles')) {
+    const style = document.createElement('style');
+    style.id = 'title-popover-styles';
+    style.textContent = `
+      .title-popover {
+        position: fixed;
+        padding: 8px 12px;
+        background: linear-gradient(0deg, #333, #555);
+        color: #fff;
+        border-radius: 4px;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+        font-size: 12px;
+        z-index: 10000;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.2s ease;
+        max-width: 300px;
+        word-wrap: break-word;
+      }
+      .title-popover.visible {
+        opacity: 1;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  let currentPopover: HTMLElement | null = null;
+  let hideTimeout: ReturnType<typeof setTimeout> | null = null;
+  let longPressTimer: ReturnType<typeof setTimeout> | null = null;
+  let isLongPress = false;
+  let targetButton: HTMLButtonElement | null = null;
+
+  // Gestione mousedown (pressione del pulsante)
+  document.addEventListener('mousedown', (e) => {
+    const target = e.target as HTMLElement;
+    const button = target.closest('button') as HTMLButtonElement;
+    
+    if (button && button.title) {
+      // Cancella qualsiasi timeout precedente
+      if (hideTimeout) {
+        clearTimeout(hideTimeout);
+        hideTimeout = null;
+      }
+
+      // Rimuovi il popover esistente se presente
+      if (currentPopover) {
+        currentPopover.remove();
+        currentPopover = null;
+      }
+
+      // Reset flag
+      isLongPress = false;
+      targetButton = button;
+
+      // Crea il nuovo popover
+      currentPopover = document.createElement('div');
+      currentPopover.className = 'title-popover';
+      currentPopover.textContent = button.title;
+      document.body.appendChild(currentPopover);
+
+      // Posiziona il popover in modo intelligente
+      const rect = button.getBoundingClientRect();
+      const windowHeight = window.innerHeight;
+      const popoverHeight = currentPopover.offsetHeight || 40; // stima altezza
+      const spacing = 5;
+      
+      // Calcola se c'è spazio sufficiente in basso
+      const spaceBelow = windowHeight - rect.bottom;
+      const showAbove = spaceBelow < popoverHeight + spacing;
+      
+      if (showAbove) {
+        // Posiziona sopra il pulsante
+        currentPopover.style.left = `${rect.left + window.scrollX}px`;
+        currentPopover.style.top = `${rect.top - popoverHeight - spacing + window.scrollY}px`;
+        currentPopover.classList.add('popover-top');
+      } else {
+        // Posiziona sotto il pulsante
+        currentPopover.style.left = `${rect.left + window.scrollX}px`;
+        currentPopover.style.top = `${rect.bottom + spacing + window.scrollY}px`;
+        currentPopover.classList.remove('popover-top');
+      }
+
+      // Avvia timer per long press (300ms)
+      longPressTimer = setTimeout(() => {
+        if (currentPopover) {
+          currentPopover.classList.add('visible');
+          isLongPress = true;
+        }
+      }, 300);
+    }
+  });
+
+  // Gestione mouseup (rilascio del pulsante)
+  document.addEventListener('mouseup', (e) => {
+    // Cancella il timer di long press
+    if (longPressTimer) {
+      clearTimeout(longPressTimer);
+      longPressTimer = null;
+    }
+
+    if (currentPopover) {
+      currentPopover.classList.remove('visible');
+      hideTimeout = setTimeout(() => {
+        if (currentPopover) {
+          currentPopover.remove();
+          currentPopover = null;
+        }
+      }, 200);
+    }
+
+    // Se è stato un long press, previeni il click
+    if (isLongPress && targetButton) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      isLongPress = false;
+      targetButton = null;
+    }
+  }, true);
+
+  // Gestione click (previeni click se è stato un long press)
+  document.addEventListener('click', (e) => {
+    if (isLongPress && targetButton) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      isLongPress = false;
+      targetButton = null;
+    }
+  }, true);
+
+  // Gestione mouseleave (se il mouse esce dal pulsante)
+  document.addEventListener('mouseleave', (e) => {
+    const target = e.target as HTMLElement;
+    if (!(target instanceof HTMLElement)) return;
+    const button = target.closest('button');
+    
+    if (button && currentPopover) {
+      // Cancella il timer di long press
+      if (longPressTimer) {
+        clearTimeout(longPressTimer);
+        longPressTimer = null;
+      }
+
+      currentPopover.classList.remove('visible');
+      hideTimeout = setTimeout(() => {
+        if (currentPopover) {
+          currentPopover.remove();
+          currentPopover = null;
+        }
+        isLongPress = false;
+        targetButton = null;
+      }, 200);
+    }
+  }, true);
+}
+
+/**
+# MODULO ONVIEW - GESTIONE DI EVENTI DI VISIBILITÀ
+Questo modulo fornisce un'implementazione per rilevare quando un elemento
+entra o esce dal viewport usando Intersection Observer API.
+
+CARATTERISTICHE PRINCIPALI:
+- Trigger ogni volta che l'elemento entra/rientra nel viewport
+- Supporto per opzioni personalizzate di IntersectionObserver
+- Funzione di cleanup per disconnettere l'observer
+- Passa l'evento IntersectionObserver alla callback
+
+ESEMPI D'USO:
+  const element = document.getElementById('my-element');
+  const cleanup = ui_onViewportEnter(element, (entry) => {
+    console.log('Element is visible:', entry.isIntersecting);
+  });
+  
+  // Per disconnettere l'observer
+  cleanup();
+
+METODI DISPONIBILI:
+- ui_onViewportEnter(element, callback, options?): Configura un observer per l'elemento specificato.
+*/
+export function ui_onViewportEnter(
+  element: HTMLElement,
+  callback: (entry: IntersectionObserverEntry) => void,
+  options?: IntersectionObserverInit
+): () => void {
+  const observerOptions: IntersectionObserverInit = {
+    root: null,
+    rootMargin: '0px',
+    threshold: 0,
+    ...options
+  };
+
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      // Trigger solo quando l'elemento entra nel viewport
+      if (entry.isIntersecting) {
+        callback(entry);
+      }
+    });
+  }, observerOptions);
+
+  observer.observe(element);
+
+  // Restituisce funzione di cleanup
+  return () => {
+    observer.unobserve(element);
+    observer.disconnect();
+  };
+}

@@ -1,12 +1,23 @@
 
 <style scoped src="./_cv_style.css"></style>
 <script setup lang="ts">
-import ToolButton from './_ToolButton.vue'
-import { useCvSheet, useInteractions } from './_cv_component'
-import { bootstrapIcons } from '~~/tools/bootstrapIcons'
+    import { toast, ui_addCopyFeedback } from '~~/tools/feedbacksUI.ts'
+    import ToolButton from './_ToolButton.vue'
+    import { useCvComponent } from './_cv_component'
+    import { bootstrapIcons } from '~~/tools/bootstrapIcons'
 
-const app = useCvSheet()
-const INTERACTIONS = useInteractions()
+    const { CV, INTERACTIONS, SHARE } = useCvComponent()
+
+    // titolo del documento
+    watchEffect(() => {
+        if (CV.sheet) document.title = `CV - ${CV.sheet.title || ''}`;
+    })
+    onMounted(()=>{
+        toast.warning("Pagina in sviluppo")
+        document.addEventListener("click", (e) => {
+            ui_addCopyFeedback(e as any)
+        })
+    })
 </script>
 
 <template>
@@ -30,15 +41,63 @@ const INTERACTIONS = useInteractions()
 </Modal>
 
 
-<section @click="INTERACTIONS.set_coordinates()" >
-    <!-- nessun contenuto -->
-    <div v-if="!app.sheet" class="alert alert-danger">Nessun contenuto disponibile</div>
+<!-- nessun contenuto -->
+<div v-if="!CV.sheet" class="my-2 mx-auto alert alert-danger"
+    style="max-width: max-content;">
+    <i class="bi bi-exclamation-triangle"></i>
+    Nessun contenuto disponibile
+</div>
+
+
+<section v-if="CV.sheet" @click="INTERACTIONS.set_coordinates()" >
+    <!-- header -->
+    <header class="py-2 text-bg-dark">
+        <div class="px-0 container d-flex align-items-center">
+            <NuxtLink to="/cv/list" class="px-2 btn btn-dark" title="Indietro">
+                <i class="bi bi-chevron-left"></i>
+            </NuxtLink>
+            
+
+            <h2 class="d-none">{{ CV.sheet?.title || ""}}</h2>
+            <div class="flex-grow-1">
+                <label for="sheet-title" class="d-none">Titolo</label>
+                <input  id="sheet-title"
+                        class="px-1 form-control text-bg-dark border-0 rounded-0 border-bottom" 
+                        v-model.trim="CV.sheet.title" 
+                        style="max-width: 200px;"/>
+            </div>
+
+            <!-- pulsanti SHARED -->
+            <div class="ms-auto dropdown">
+                <button type="button" class="px-1 btn btn-dark dropdown-toggle" 
+                        data-bs-toggle="dropdown" aria-expanded="false"
+                        title="Opzioni">
+                    <i class="bi bi-three-dots-vertical"></i>
+                </button>
+                <ul class="dropdown-menu">
+                    <li v-for="_button in SHARE.buttons" :key="_button.label">
+                        <button type="button" 
+                                :class="['dropdown-item', _button.className]"
+                                @click="_button.action()" 
+                                v-bind="_button.attributes">
+                            <i :class="['me-1', _button.icon]"/> 
+                            <span>{{_button.label}}</span>
+                        </button>
+                    </li>
+                </ul>
+            </div>
+            
+        </div>
+    </header>
     
-    <main v-else class="p-0 mx-auto bg-light shadow" 
+
+    
+    <!-- contenuto -->
+    <main class="p-0 mx-auto bg-light shadow" 
             style="max-width: 20cm; min-height: 20cm;"
             @dblclick.stop="INTERACTIONS.on_dblclick([], $event)">  
-        <!-- layouts -->
-        <template v-for="(_layout, _layout_i) in app.sheet.sections"  :key="_layout.id">
+        <!-- 1 LAYOUT -->
+        <template v-for="(_layout, _layout_i) in CV.sheet.sections"  :key="_layout.id">
             <div @click.stop="INTERACTIONS.set_coordinates([_layout_i])" 
                     @dblclick.stop="INTERACTIONS.on_dblclick([_layout_i], $event)"
                     :class="['position-relative mx-auto my-1 text-reset', _layout.className, { 'is-selected': INTERACTIONS.is_target(_layout_i) }]" 
@@ -47,7 +106,7 @@ const INTERACTIONS = useInteractions()
                 <ToolButton :target="[_layout_i]" />
                 <h2 class="d-none">{{ _layout.text || '' }}</h2>
 
-                <!-- parti/colonne -->
+                <!-- 2 PARTI -->
                 <template v-for="(_part, _part_i) in _layout.sections" :key="_part.id">
                     <div @click.stop="INTERACTIONS.set_coordinates([_layout_i, _part_i])"  
                         @dblclick.stop="INTERACTIONS.on_dblclick([_layout_i, _part_i], $event)"
@@ -57,7 +116,7 @@ const INTERACTIONS = useInteractions()
                         <ToolButton :target="[_layout_i, _part_i]" />
                         <h3 class="d-none">{{ _part.text || '' }}</h3>
 
-                        <!-- contenuti colonna -->
+                        <!-- 3 SEZIONI -->
                         <template v-for="(_section, _section_i) in _part.sections" :key="_section.id">
                             <div @click.stop="INTERACTIONS.set_coordinates([_layout_i, _part_i, _section_i])" 
                                 @dblclick.stop="INTERACTIONS.on_dblclick([_layout_i, _part_i, _section_i], $event)"
@@ -67,21 +126,21 @@ const INTERACTIONS = useInteractions()
                                 <ToolButton :target="[_layout_i, _part_i, _section_i]" />
                                 <h4 class="d-none">{{ _section.text || '' }}</h4>
 
-                                <!-- paragrafi -->
+                                <!-- 4 PARAGRAFI -->
                                 <template v-for="(_paragraph, _paragraph_i) in _section.sections"  :key="_paragraph.id" >
                                     <div @click.stop="INTERACTIONS.set_coordinates([_layout_i, _part_i, _section_i, _paragraph_i])" 
-                                        :class="['position-relative mx-auto my-1 text-reset', _paragraph.className, { 'is-selected': INTERACTIONS.is_target(_layout_i, _part_i, _section_i, _paragraph_i) }]" 
+                                        :class="['position-relative mx-auto my-1 text-reset', { 'is-selected': INTERACTIONS.is_target(_layout_i, _part_i, _section_i, _paragraph_i) }]" 
                                         data-element="paragraph">
                                         <!-- toolbar -->
                                         <ToolButton :target="[_layout_i, _part_i, _section_i, _paragraph_i]" />
 
                                         <div class="d-flex gap-2 align-items-center">
-                                            <i :class="['ms-1 bi', _paragraph.icon]"></i>
-                                            <div class="form-control"
+                                            <i v-if="_paragraph.icon" :class="['ms-1 bi', _paragraph.icon]" />
+                                            <div :class="['form-control', _paragraph.className]"
                                                  :data-pid="_paragraph.id"
                                                  contenteditable="true"
-                                                 @blur="(e)=> app.sheet_update([_layout_i, _part_i, _section_i, _paragraph_i], 'text', e)"
-                                                 @keydown.enter.exact.prevent="app.paragraph_enter(_layout_i, _part_i, _section_i, _paragraph_i)">
+                                                 @blur="(e)=> CV.sheet_update([_layout_i, _part_i, _section_i, _paragraph_i], 'text', e)"
+                                                 @keydown.enter.exact.prevent="CV.paragraph_enter(_layout_i, _part_i, _section_i, _paragraph_i)">
                                                 
                                                 {{ _paragraph.text || 'Testo' }}
                                             </div>
