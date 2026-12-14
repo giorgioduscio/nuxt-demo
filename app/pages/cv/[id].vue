@@ -1,12 +1,12 @@
 
-<style scoped src="./_cv_style.css"></style>
+<style scoped src="./_cv_component.css"></style>
 <script setup lang="ts">
     import { toast, ui_addCopyFeedback } from '~~/tools/feedbacksUI.ts'
     import ToolButton from './_ToolButton.vue'
     import { useCvComponent } from './_cv_component'
     import { bootstrapIcons } from '~~/tools/bootstrapIcons'
 
-    const { CV, INTERACTIONS, SHARE } = useCvComponent()
+    const { CV, INTERACTIONS, SHARE, HISTORY } = useCvComponent()
 
     // titolo del documento
     watchEffect(() => {
@@ -34,7 +34,7 @@
             <div class="mt-1 d-flex gap-1 justify-content-center">
                 <div v-for="(column, i) in columns"
                       :key="i"
-                      :class="[column, 'py-3 bg-light rounded']"></div>
+                      :class="[column.replace('-sm', ''), 'py-3 bg-light rounded']"></div>
             </div>
         </button>
     </div>
@@ -49,7 +49,7 @@
 </div>
 
 
-<section v-if="CV.sheet" @click="INTERACTIONS.set_coordinates()" >
+<section v-if="CV.sheet" @click="INTERACTIONS.set_coordinates()">
     <!-- header -->
     <header class="sticky-top py-2 text-bg-dark">
         <div class="px-0 container d-flex align-items-center">
@@ -63,8 +63,25 @@
                 <label for="sheet-title" class="d-none">Titolo</label>
                 <input  id="sheet-title"
                         class="px-1 form-control text-bg-dark border-0 rounded-0 border-bottom" 
-                        v-model.trim="CV.sheet.title" 
+                        v-model.trim="CV.sheet.title"
+                        @focus="HISTORY.push_state()"
                         style="max-width: 200px;"/>
+            </div>
+
+            <!-- pulsanti HISTORY -->
+            <div class="ms-2 d-flex gap-1">
+                <button type="button" class="px-2 btn btn-dark" 
+                        :disabled="!HISTORY.can_undo"
+                        @click="HISTORY.undo_execute()"
+                        title="Undo">
+                    <i class="bi bi-arrow-90deg-down 45deg"></i>
+                </button>
+                <button type="button" class="px-2 btn btn-dark" 
+                        :disabled="!HISTORY.can_redo"
+                        @click="HISTORY.redo_execute()"
+                        title="Redo">
+                    <i class="bi bi-arrow-90deg-right 45deg"></i>
+                </button>
             </div>
 
             <!-- pulsanti SHARED -->
@@ -93,7 +110,7 @@
 
     
     <!-- contenuto -->
-    <main class="p-0 mx-auto bg-light shadow" 
+    <main class="p-0 mx-auto text-bg-light shadow" 
             style="max-width: 20cm; min-height: 20cm;"
             @dblclick.stop="INTERACTIONS.on_dblclick([], $event)">  
         <!-- 1 LAYOUT -->
@@ -136,9 +153,10 @@
 
                                         <div class="d-flex gap-2 align-items-center">
                                             <i v-if="_paragraph.icon" :class="['ms-1 bi', _paragraph.icon]" />
-                                            <div :class="['form-control', _paragraph.className]"
+                                            <div :class="['w-100',_paragraph.className]"
                                                  :data-pid="_paragraph.id"
                                                  contenteditable="true"
+                                                 @focus="HISTORY.edit_focus()"
                                                  @blur="(e)=> CV.sheet_update([_layout_i, _part_i, _section_i, _paragraph_i], 'text', e)"
                                                  @keydown.enter.exact.prevent="CV.paragraph_enter(_layout_i, _part_i, _section_i, _paragraph_i)">
                                                 
@@ -178,6 +196,7 @@
                     <label for="className">Classe bootstrap</label>
                     <input 
                         v-model="INTERACTIONS.target_node!.className" 
+                        @focus="HISTORY.push_state()"
                         type="text" 
                         class="form-control" 
                         id="className"
@@ -186,6 +205,7 @@
                 <div class="flex-grow-1">
                     <label for="icon">Icona</label>
                     <select v-model="INTERACTIONS.target_node!.icon" 
+                            @focus="HISTORY.push_state()"
                             class="form-select" 
                             id="icon">
                         <option value="" selected>Nessuna icona</option>

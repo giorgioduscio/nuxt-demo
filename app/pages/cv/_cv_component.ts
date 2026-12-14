@@ -57,6 +57,8 @@ export const useCvComponent = defineStore('cv-component', () => {
         return undefined
       }
 
+      HISTORY.push_state()
+
       // scende la gerarchia creando i livelli mancanti
       let parent = this.sheet.value as unknown as SheetNode
       for (const i of coords.slice(0, -1)) {
@@ -109,6 +111,7 @@ export const useCvComponent = defineStore('cv-component', () => {
       if (!this.sheet.value.sections) this.sheet.value.sections = []
 
       const { row, firstParagraph } = this.build_row(columns)
+      HISTORY.push_state()
       ;(this.sheet.value.sections as unknown as SheetNode[]).splice(position, 0, row)
       await nextTick()
       this.focus_paragraph(firstParagraph)
@@ -132,6 +135,7 @@ export const useCvComponent = defineStore('cv-component', () => {
 
       const { row, firstParagraph } = this.build_row(columns)
       const index = coords[coords.length - 1]!
+      HISTORY.push_state()
       parent.sections.splice(where === 'above' ? index : index + 1, 0, row)
       await nextTick()
       this.focus_paragraph(firstParagraph)
@@ -149,6 +153,7 @@ export const useCvComponent = defineStore('cv-component', () => {
       if (!target) return
 
       const index = coords[coords.length - 1]!
+      HISTORY.push_state()
       target.sections.splice(index, 1)
     }
 
@@ -167,6 +172,7 @@ export const useCvComponent = defineStore('cv-component', () => {
       const index = coords[coords.length - 1]!
       const element = target.sections[index]
       if (!element) return console.error('Elemento non trovato:', coords)
+      if (element[key] === newValue) return // niente cambiamento: niente snapshot
       element[key] = newValue
     }
 
@@ -175,6 +181,7 @@ export const useCvComponent = defineStore('cv-component', () => {
       if (!node) return console.error("nodo non trovato");
       const el = document.querySelector<HTMLElement>(`[data-pid="${node.id}"]`)
       if (!el) return console.error("Elemento non trovato");
+      HISTORY.skip_next_push = true // focus programmato: non è una modifica utente
       el.focus()
 
       const range = document.createRange()
@@ -290,6 +297,7 @@ export const useCvComponent = defineStore('cv-component', () => {
         if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.sections)) {
           throw new Error('La clipboard non contiene una sheet valida')
         }
+        HISTORY.push_state()
         CV.sheet.value = { ...parsed, id: current.id }
         INTERACTIONS.set_coordinates()
       } catch (err) {
@@ -315,6 +323,7 @@ export const useCvComponent = defineStore('cv-component', () => {
         if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.sections)) {
           throw new Error('Il file non contiene una sheet valida')
         }
+        HISTORY.push_state()
         CV.sheet.value = { ...parsed, id: current.id }
         INTERACTIONS.set_coordinates()
       } catch (err) {
@@ -350,6 +359,57 @@ export const useCvComponent = defineStore('cv-component', () => {
       }
     ]
   }
+  
+  // HISTORY: undo/redo a snapshot della sheet (deep clone JSON)
+  const HISTORY = new class {
+    undo_state = ref<Sheet[]>([])
+    redo_state = ref<Sheet[]>([])
+    max_states = 50
+    // se true, il prossimo edit_focus non fa push (focus aperto dal codice, non dall'utente)
+    skip_next_push = false
 
-  return { CV, INTERACTIONS, SHARE }
+    // chiamato su focus di un campo editabile: salva lo stato PRIMA della modifica
+    edit_focus = () => {
+      if (this.skip_next_push) {
+        this.skip_next_push = false
+        return
+      }
+      this.push_state()
+    }
+
+    // salva lo stato corrente prima di una mutazione (svuota la redo stack)
+    push_state = () => {
+      if (!CV.sheet.value) return
+      const snapshot = JSON.stringify(CV.sheet.value)
+      // salta se lo stato è identico all'ultimo snapshot (mutazioni no-op)
+      const top = this.undo_state.value[this.undo_state.value.length - 1]
+      if (top && JSON.stringify(top) === snapshot) return
+      this.undo_state.value.push(JSON.parse(snapshot))
+      if (this.undo_state.value.length > this.max_states) this.undo_state.value.shift()
+      this.redo_state.value = []
+    }
+
+    can_undo = computed(() => this.undo_state.value.length > 0)
+    can_redo = computed(() => this.redo_state.value.length > 0)
+
+    undo_execute = () => {
+      const current = CV.sheet.value
+      const prev = this.undo_state.value.pop()
+      if (!current || !prev) return
+      this.redo_state.value.push(JSON.parse(JSON.stringify(current)))
+      CV.sheet.value = prev
+      INTERACTIONS.set_coordinates()
+    }
+
+    redo_execute = () => {
+      const current = CV.sheet.value
+      const next = this.redo_state.value.pop()
+      if (!current || !next) return
+      this.undo_state.value.push(JSON.parse(JSON.stringify(current)))
+      CV.sheet.value = next
+      INTERACTIONS.set_coordinates()
+    }
+  }
+
+  return { CV, INTERACTIONS, SHARE, HISTORY }
 })

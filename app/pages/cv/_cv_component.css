@@ -1,5 +1,4 @@
 /* solo ciò che Bootstrap non copre: outline, toolbar, editor */
-
 [data-element] {
     min-height: 30px;
 }
@@ -25,6 +24,9 @@
 
 /* visibilità toolbar */
 [data-toolbar] {
+    /* sopra la navbar fixed (z-index 1030), sotto le modal (1055) */
+    z-index: 1040;
+
     opacity: 0;
     visibility: hidden;
     pointer-events: none;

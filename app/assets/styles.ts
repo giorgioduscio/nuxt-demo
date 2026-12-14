@@ -1,7 +1,21 @@
-function injectDynamicStyles() {
+
+
+export default function customStyle() {
+  const styleElement = document.createElement('style');
+  styleElement.id = 'dynamic-utility-styles';
+
+  styleElement.textContent = rotations() + dimentions() + columnsGrid();
+  document.head.appendChild(styleElement);
+}
+
+/* 
+DIMENSIONI 
+*/
+
+function dimentions() {
   // Proprietà standard (larghezza, altezza, ecc.)
   const standardProperties = ['w', 'h', 'max-w', 'min-w', 'max-h', 'min-h'];
-
+  
   // Valori standard (misure in pixel e valori speciali)
   const standardValues = [
     '10px', '20px', '30px', '40px', '50px', '60px', '70px', '80px', '90px', 
@@ -9,7 +23,7 @@ function injectDynamicStyles() {
     '500px', '600px', '700px', '800px', '900px', '1000px', '1500px',
     '2000px', '2500px', '3000px', 'max-content', 'min-content', 'fit-content'
   ];
-
+  
   // Mappatura delle abbreviazioni alle proprietà CSS complete
   const propertyMap: Record<string, string> = {
     'w': 'width',
@@ -19,8 +33,26 @@ function injectDynamicStyles() {
     'max-h': 'max-height',
     'min-h': 'min-height',
   };
+  
+  let cssRules = '';
 
-  // Pattern per grid-template-columns
+  for (const prop of standardProperties) {
+    for (const value of standardValues) {
+      const cssProperty = propertyMap[prop];
+      const className = `${prop}-${value}`;
+      cssRules += `
+        .${className} {
+          ${cssProperty}: ${value} !important;
+        }
+      `;
+    }
+  }
+  
+  return cssRules;
+}
+
+/* GRIGLIE */
+function columnsGrid() {
   const gridPatterns = [
     // Pattern con 1 colonna
     '1fr',
@@ -59,64 +91,50 @@ function injectDynamicStyles() {
     'auto-auto-1fr-2fr', 'auto-1fr-auto-2fr', 'auto-1fr-2fr-auto', '1fr-auto-2fr-auto',
   ];
 
-  // Crea lo stile dinamico
-  const style = document.createElement('style');
-  style.id = 'dynamic-utility-styles';
-
-  // Genera le classi CSS per le proprietà standard
-  let cssRules = '';
-  for (const prop of standardProperties) {
-    for (const value of standardValues) {
-      const cssProperty = propertyMap[prop];
-      const className = `${prop}-${value}`;
-      cssRules += `
-        .${className} {
-          ${cssProperty}: ${value} !important;
-        }
-      `;
-    }
-  }
-
   // Genera le classi CSS per i pattern di grid-template-columns
+  let cssRules ='';
   for (const pattern of gridPatterns) {
     cssRules += `
       .cols-${pattern} {
-        grid-template-columns: ${pattern.replace(/-/g, ' ')};
+        grid-template-columns: ${pattern.replace(/-/g, ' ')} !important;
       }
       .rows-${pattern} {
-        grid-template-rows: ${pattern.replace(/-/g, ' ')};
+        grid-template-rows: ${pattern.replace(/-/g, ' ')} !important;
       }
     `;
   }
-
-  // griglia flessibile
-  const steps = ['100px', '150px', '200px', '250px', '300px', '350px', '400px'];
-  steps.forEach(step => {
-    cssRules += `
-      .d-grid.responsive-${step} {
-        grid-template-columns: repeat(auto-fit, minmax(${step}, 1fr));
-      }
-    `;
-  });
-
-  // flex table
-  cssRules += `
-    .d-flex-table {
-      display: flex;
-      flex-wrap: wrap;
-    }
-    .d-flex-table > * {
-      flex: 1 1 auto;
-    }
-  `;
   
-  // Inietta lo stile nel DOM
-  style.textContent = cssRules;
-  document.head.appendChild(style);
+  return cssRules;
 }
 
 
-export default function customStyle() {
-  // Esegui la funzione per iniettare gli stili
-  injectDynamicStyles();
+/* ROTEAZIONE ELEMENTO
+Esempi utilizzo
+<i class="30deg">Ciao</i>
+<i class="-45deg">Ciao</i>
+*/
+function rotations() {
+  const values = [
+    15, 30, 45, 60, 75, 
+    90,  105, 120, 135, 150, 165, 
+    180, 195, 210, 225, 240, 255, 
+    270, 285, 300, 315, 330, 345,
+  ]
+
+  // CSS.escape è necessario perché i nomi classe che iniziano con una cifra
+  // o con "-" + cifra non sono selettori CSS validi senza escaping
+  // display: inline-block è necessario perché rotate/transform non si
+  // applicano agli elementi inline (es. <i>, <span>)
+  const classNames = values.map(num=>`
+    .${CSS.escape(`${num}deg`)} {
+      display: inline-block;
+      rotate: ${num}deg !important;
+    }
+    .${CSS.escape(`-${num}deg`)} {
+      display: inline-block;
+      rotate: -${num}deg !important;
+    }
+  `)
+
+  return classNames.join('\n')
 }

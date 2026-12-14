@@ -19,6 +19,17 @@ function openInsertModal(where: 'above' | 'below') {
 const toolbarButtons = computed<{ icon: string, color: string, label: string, onClick: () => any, attributes?: Record<string, string> }[]>(() => {
     return [
         {
+            icon: 'bi-arrow-90deg-up',
+            color: 'btn-outline-secondary',
+            label: 'Sali',
+            onClick: () => {
+                // seleziona il genitore (un livello sopra il target)
+                INTERACTIONS.set_coordinates(props.target.slice(0, -1))
+                // togli il focus DOM dall'eventuale input del vecchio elemento
+                ;(document.activeElement as HTMLElement | null)?.blur()
+            }
+        },
+        {
             icon: 'bi-trash',
             color: 'btn-outline-danger',
             label: 'Elimina',
@@ -51,7 +62,8 @@ const toolbarButtons = computed<{ icon: string, color: string, label: string, on
     <!-- TOOLBAR -->
      <div v-if="props.target.length"  
             data-toolbar 
-            class="position-absolute start-0 z-3 d-print-none" 
+            @click.stop
+            class="position-absolute start-0 d-print-none" 
             style="top: -37px; max-width: max-content;">
         <div class=" d-flex gap-1 bg-light border shadow rounded">
             <template v-for="_button in toolbarButtons" :key="_button.label">
@@ -59,7 +71,7 @@ const toolbarButtons = computed<{ icon: string, color: string, label: string, on
                         :class="['btn border-0', _button.color]"
                         :title="_button.label"
                         v-bind="_button.attributes ?? {}"
-                        @click="_button.onClick()">
+                        @click.stop="_button.onClick()">
                     <i :class="['bi', _button.icon]"></i>
                 </button>
             </template>
