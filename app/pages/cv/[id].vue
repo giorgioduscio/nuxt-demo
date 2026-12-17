@@ -2,9 +2,7 @@
 <style scoped src="./_cv_component.css"></style>
 <script setup lang="ts">
     import { toast, ui_addCopyFeedback } from '~~/tools/feedbacksUI.ts'
-    import ToolButton from './_ToolButton.vue'
     import { useCvComponent } from './_cv_component'
-    import { bootstrapIcons } from '~~/tools/bootstrapIcons'
 
     const { CV, INTERACTIONS, SHARE, HISTORY } = useCvComponent()
 
@@ -86,7 +84,7 @@
 
             <!-- pulsanti SHARED -->
             <div class="ms-auto dropdown">
-                <button type="button" class="px-1 btn btn-dark dropdown-toggle" 
+                <button type="button" class="px-1 btn btn-dark dropdown-toggle no-icon" 
                         data-bs-toggle="dropdown" aria-expanded="false"
                         title="Opzioni">
                     <i class="bi bi-three-dots-vertical"></i>
@@ -111,66 +109,36 @@
     
     <!-- contenuto -->
     <main class="p-0 mx-auto text-bg-light shadow" 
-            style="max-width: 20cm; min-height: 20cm;"
-            @dblclick.stop="INTERACTIONS.on_dblclick([], $event)">  
+            style="max-width: 20cm; min-height: 20cm;">  
         <!-- 1 LAYOUT -->
-        <template v-for="(_layout, _layout_i) in CV.sheet.sections"  :key="_layout.id">
+        <template v-for="(_layout, _layout_i) in CV.sheet.sections"  :key="CV.node_id(_layout)">
             <div @click.stop="INTERACTIONS.set_coordinates([_layout_i])" 
-                    @dblclick.stop="INTERACTIONS.on_dblclick([_layout_i], $event)"
                     :class="['position-relative mx-auto my-1 text-reset', _layout.className, { 'is-selected': INTERACTIONS.is_target(_layout_i) }]" 
                     data-element="layout">
 
-                <ToolButton :target="[_layout_i]" />
-                <h2 class="d-none">{{ _layout.text || '' }}</h2>
-
                 <!-- 2 PARTI -->
-                <template v-for="(_part, _part_i) in _layout.sections" :key="_part.id">
+                <template v-for="(_part, _part_i) in _layout.sections" :key="CV.node_id(_part)">
                     <div @click.stop="INTERACTIONS.set_coordinates([_layout_i, _part_i])"  
-                        @dblclick.stop="INTERACTIONS.on_dblclick([_layout_i, _part_i], $event)"
+
                         :class="['position-relative mx-auto my-1 text-reset', _part.className, { 'is-selected': INTERACTIONS.is_target(_layout_i, _part_i) }]" 
                         data-element="part">
 
-                        <ToolButton :target="[_layout_i, _part_i]" />
-                        <h3 class="d-none">{{ _part.text || '' }}</h3>
-
-                        <!-- 3 SEZIONI -->
-                        <template v-for="(_section, _section_i) in _part.sections" :key="_section.id">
-                            <div @click.stop="INTERACTIONS.set_coordinates([_layout_i, _part_i, _section_i])" 
-                                @dblclick.stop="INTERACTIONS.on_dblclick([_layout_i, _part_i, _section_i], $event)"
-                                :class="['position-relative mx-auto my-1 text-reset', _section.className, { 'is-selected': INTERACTIONS.is_target(_layout_i, _part_i, _section_i) }]" 
-                                data-element="section">
-                                <!-- toolbar -->
-                                <ToolButton :target="[_layout_i, _part_i, _section_i]" />
-                                <h4 class="d-none">{{ _section.text || '' }}</h4>
-
-                                <!-- 4 PARAGRAFI -->
-                                <template v-for="(_paragraph, _paragraph_i) in _section.sections"  :key="_paragraph.id" >
-                                    <div @click.stop="INTERACTIONS.set_coordinates([_layout_i, _part_i, _section_i, _paragraph_i])" 
-                                        :class="['position-relative mx-auto my-1 text-reset', { 'is-selected': INTERACTIONS.is_target(_layout_i, _part_i, _section_i, _paragraph_i) }]" 
-                                        data-element="paragraph">
-                                        <!-- toolbar -->
-                                        <ToolButton :target="[_layout_i, _part_i, _section_i, _paragraph_i]" />
-
-                                        <div class="d-flex gap-2 align-items-center">
-                                            <i v-if="_paragraph.icon" :class="['ms-1 bi', _paragraph.icon]" />
-                                            <div :class="['w-100',_paragraph.className]"
-                                                 :data-pid="_paragraph.id"
-                                                 contenteditable="true"
-                                                 @focus="HISTORY.edit_focus()"
-                                                 @blur="(e)=> CV.sheet_update([_layout_i, _part_i, _section_i, _paragraph_i], 'text', e)"
-                                                 @keydown.enter.exact.prevent="CV.paragraph_enter(_layout_i, _part_i, _section_i, _paragraph_i)">
-                                                
-                                                {{ _paragraph.text || 'Testo' }}
-                                            </div>
-                                        </div>
-                                    </div>
-                                </template> <!-- paragrafi -->
-                            </div> 
-                        </template> <!-- contenuti colonna -->
+                        <!-- 3 PARAGRAFI -->
+                        <template v-for="(_paragraph, _paragraph_i) in _part.sections"  :key="CV.node_id(_paragraph)" >
+                            <div @click.stop="INTERACTIONS.set_coordinates([_layout_i, _part_i, _paragraph_i])"
+                                :data-pid="CV.node_id(_paragraph)"
+                                :class="['position-relative text-reset', { 'is-selected': INTERACTIONS.is_target(_layout_i, _part_i, _paragraph_i) }]"
+                                data-element="paragraph">
+                                <TiptapEditor  :model-value="_paragraph.text"
+                                                :show_toolbar="true"
+                                                @update:model-value="(json) => CV.sheet_update([_layout_i, _part_i, _paragraph_i], 'text', json)"
+                                                @focus="(e) => { INTERACTIONS.set_active_editor(e); HISTORY.edit_focus() }" />
+                            </div>
+                        </template> <!-- 3 PARAGRAFI -->
                     </div>
-                </template> <!-- colonne -->
+                </template> <!-- 2 PARTI -->
             </div>
-        </template> <!-- sezioni -->
+        </template> <!-- 1 LAYOUT -->
 
         <!-- aggiunta sezione in fondo -->
         <div class="d-flex justify-content-center py-2">
@@ -190,30 +158,42 @@
     <footer v-if="!!INTERACTIONS.target_node && INTERACTIONS.node_coordinates.length" 
             class="position-fixed bottom-0 start-0 z-2 w-100"
             @click.stop>
-        <div class="p-1 mx-auto w-75 text-bg-dark rounded">
-            <div class="d-flex gap-2">
-                <div class="flex-grow-1">
-                    <label for="className">Classe bootstrap</label>
-                    <input 
-                        v-model="INTERACTIONS.target_node!.className" 
-                        @focus="HISTORY.push_state()"
-                        type="text" 
-                        class="form-control" 
-                        id="className"
-                        placeholder="es: col-sm-6 col-md-4">
-                </div>
-                <div class="flex-grow-1">
-                    <label for="icon">Icona</label>
-                    <select v-model="INTERACTIONS.target_node!.icon" 
-                            @focus="HISTORY.push_state()"
-                            class="form-select" 
-                            id="icon">
-                        <option value="" selected>Nessuna icona</option>
-                        <option v-for="i in bootstrapIcons" :key="i.name" :value="`bi ${i.icon}`">
-                            {{ i.name }}
-                        </option>
-                    </select>
-                </div>
+        <div class="p-1 mx-auto text-bg-dark border rounded-top" style="max-width: 20cm;">
+            <div class="d-flex gap-1">
+                <template v-for="group in INTERACTIONS.grouped_tool_buttons" :key="group.label">
+                    <!-- PULSANTE -->
+                    <template v-if="group.buttons.length === 1">
+                        <button v-for="b in group.buttons" :key="b.label" type="button"
+                                class="btn border-0"
+                                :class="b.is_active ? 'btn-light' : (b.className ?? 'btn-outline-light')"
+                                :title="b.label"
+                                :disabled="b.requires_editor !== false && !INTERACTIONS.active_editor"
+                                @mousedown.prevent="INTERACTIONS.run_tool_button(b)">
+                            <i :class="['bi', b.icon]"></i>
+                        </button>
+                    </template>
+                    <!-- DROPDOWN -->
+                    <div v-else class="dropdown">
+                        <button class="btn btn-outline-light border-0 dropdown-toggle no-icon"
+                                data-bs-toggle="dropdown" 
+                                type="button" 
+                                :title="group.label"
+                                @click="INTERACTIONS.close_dropdowns($event)">
+                            <i :class="['bi', group.icon]"></i>
+                        </button>
+                        <ul class="dropdown-menu">
+                            <li v-for="b in group.buttons" :key="b.label">
+                                <button type="button" class="dropdown-item"
+                                        :class="{ active: b.is_active }"
+                                        :disabled="b.requires_editor !== false && !INTERACTIONS.active_editor"
+                                        @mousedown.prevent="INTERACTIONS.run_tool_button(b)">
+                                    <i :class="['me-1 bi', b.icon]"></i>
+                                    {{ b.label }}
+                                </button>
+                            </li>
+                        </ul>
+                    </div>
+                </template>
             </div>
         </div>
     </footer>

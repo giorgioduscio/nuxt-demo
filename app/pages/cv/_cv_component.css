@@ -1,4 +1,4 @@
-/* solo ciò che Bootstrap non copre: outline, toolbar, editor */
+/* solo ciò che Bootstrap non copre: outline e selezione degli elementi */
 [data-element] {
     min-height: 30px;
 }
@@ -20,45 +20,3 @@
             [data-element="paragraph"] {
                 outline-color: green;
             }
-
-
-/* visibilità toolbar */
-[data-toolbar] {
-    /* sopra la navbar fixed (z-index 1030), sotto le modal (1055) */
-    z-index: 1040;
-
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-    transition: opacity 0.12s ease, visibility 0.12s ease;
-}
-    /* il padre è hover (non c'è un figlio in hover) */
-    [data-element]:hover:not(:has([data-element]:hover)) > [data-toolbar],
-    /* elemento selezionato (target_node) */
-    [data-element].is-selected > [data-toolbar],
-    /* quando l'input dentro il paragrafo ha il focus */
-    [data-element]:has(> .form-control:focus) > [data-toolbar],
-    /* quando il cursore è sulla toolbar */
-    [data-toolbar]:hover,
-    /* quando la toolbar ha il focus */
-    [data-toolbar]:focus-within {
-        opacity: 1;
-        visibility: visible;
-        pointer-events: auto;
-    }
-
-/* editor simile a un file di testo */
-.form-control[contenteditable] {
-    border: none;
-    border-radius: 0;
-    background: transparent;
-    resize: none;
-    box-shadow: none;
-    min-height: unset;
-    padding: 2px 4px;
-}
-.form-control[contenteditable]:focus {
-    outline: none;
-    box-shadow: none;
-    border-color: transparent;
-}

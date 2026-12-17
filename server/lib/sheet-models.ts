@@ -1,42 +1,24 @@
-import { object, string, number, array, optional, type InferOutput, union, literal } from 'valibot';
+import { object, string, array, any, type InferOutput } from 'valibot';
 
 
 // l'intero documento
 export const SheetSchema = object({
     id: string(),
     title: string(),
-    // struttura html
+    // struttura: riga > colonna > paragrafo (3 livelli)
     sections: array(object({
-        id: string(),
         className: string(),
-        text: string(),
-        icon: string(),
-        type: string(),
 
-        // contenuto secondario
+        // colonne
         sections: array(object({
-            id: string(),
             className: string(),
-            text: string(),
-            icon: string(),
-            type: string(),
 
-            // contenuto terziario
+            // paragrafi: text contiene il JSON del documento Tiptap
+            // (o stringa HTML legacy: Tiptap accetta entrambi)
             sections: array(object({
-                id: string(),
                 className: string(),
-                text: string(),
+                text: any(),
                 icon: string(),
-                type: string(),
-
-                // contenuto quaternario
-                sections: array(object({
-                    id: string(),
-                    className: string(),
-                    text: string(),
-                    icon: string(),
-                    type: string(),
-                })),
             })),
         })),
     }))
@@ -47,11 +29,10 @@ export const SheetSchema = object({
 export type Sheet = InferOutput<typeof SheetSchema>;
 
 // nodo della gerarchia a qualsiasi profondità (tipo libero, usato dai metodi del client)
+// text e icon esistono solo sui paragrafi; l'id DOM è effimero e vive in un WeakMap nel client
 export type SheetNode = {
-    id: string;
     className: string;
-    icon: string;
-    type: string;
-    text: string;
     sections: SheetNode[];
+    text?: unknown;
+    icon?: string;
 };

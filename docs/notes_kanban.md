@@ -1,17 +1,20 @@
 # Kanban - CV Generator (Nuxt.ts)
 
 ## 📌 To Do
+* [2] gestione utenti (login, registrazione, logout)
+* [3] impostare taiwind (o un mix tailwind e bootstrap)
 
-* [4] gestione utenti (login, registrazione, logout)
-* [4] Scrivere test frontend con playwright (form) (2-3 ore)
+* [5] Scrivere test frontend con playwright (form) (2-3 ore)
   - DoD: Test passano su Chrome/Firefox, copertura >80%.
-* [4] Scrivere test backend (API) (2 ore)
+* [5] Scrivere test backend (API) (2 ore)
   - DoD: Test per CRUD CV, validazione dati.
 
 ## 🔄 In Progress (max 2-3)
-* [1] condivisione documento (copia, incolla, download, upload)
-* [1] toggle per gli stili (grassetto, italico, barrato)
-  - mini editor per il contenuto?
+* [1] inserire stile grafico
+* [1] inserire immagine
+* [1] inserire icona
+* [1] inserire linea vericale
+* [1] modifica il db / browser
 
 ## ❌ Blocked
 *(vuoto)*
@@ -34,4 +37,5 @@ documenti cv
 * Visualizzazione dati di Test
 * Gestione visiva della gerarchia delle parti 
 * Selezione elemento del documento
-* Gestione della condivisione (copia, incolla)
+* Gestione della condivisione (copia, incolla, download, upload)
+* mini editor per il contenuto
