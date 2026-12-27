@@ -38,29 +38,87 @@ async function POPULATE_TESTS() {
 async function POPULATE_SHEETS() {
     const testSheets :Sheet[] = [
         {
-            id: 'empty-0000-void',
-            title: 'Vuoto',
-            sections: []
-        },
-        {
+            // COMPLETO: massima mole di dati — più righe, colonne e paragrafi,
+            // documenti Tiptap JSON, classi testo/sfondo, paragrafi vuoti
             id: 'abcd-1234-abcd',
             title: 'Completo',
             sections: [
-                // riga
+                // riga 1: tre colonne
                 {
-                    className: 'row', sections: [
-                        // colonna
+                    className: 'row py-2', sections: [
                         {
-                            className: 'col-sm-6', sections: [
-                                // paragrafi
-                                { className: 'p-2', text: 'Paragrafo 1.1.1', icon: '' },
-                                { className: 'p-2', text: 'Paragrafo 1.1.2', icon: '' },
+                            className: 'col-sm-4', sections: [
+                                { className: 'h4', text: 'Colonna A', icon: '' },
+                                { className: 'p-2', text: 'Paragrafo A1', icon: '' },
+                                { className: 'p-2 text-bg-primary', text: 'Paragrafo con sfondo primario', icon: '' },
+                                { className: 'p-2', text: '', icon: '' },
                             ]
                         },
                         {
-                            className: 'col-sm-6', sections: [
-                                { className: 'p-2', text: 'Paragrafo 1.2.1', icon: '' },
-                                { className: 'p-2', text: 'Paragrafo 1.2.2', icon: '' },
+                            className: 'col-sm-4', sections: [
+                                { className: 'h4', text: 'Colonna B', icon: '' },
+                                {
+                                    className: 'p-2', icon: '',
+                                    // documento Tiptap JSON completo
+                                    text: {
+                                        type: 'doc',
+                                        content: [
+                                            { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'titolo' }] },
+                                            { type: 'paragraph', content: [{ type: 'text', text: 'testo grassetto' }] },
+                                            { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'lista puntata' }] }] }] },
+                                            { type: 'horizontalRule' },
+                                            { type: 'orderedList', attrs: { start: 1, type: null }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'lista numerata' }] }] }] },
+                                            { type: 'paragraph' },
+                                        ],
+                                    },
+                                },
+                            ]
+                        },
+                        {
+                            className: 'col-sm-4', sections: [
+                                { className: 'h4', text: 'Colonna C', icon: '' },
+                                { className: 'p-2 text-bg-warning', text: 'Paragrafo giallo', icon: '' },
+                                { className: 'p-2', text: 'Paragrafo C2', icon: '' },
+                                { className: 'p-2', text: 'Paragrafo C3', icon: '' },
+                            ]
+                        },
+                    ]
+                },
+                // riga 2: colonna singola con molti paragrafi
+                {
+                    className: 'row py-2', sections: [
+                        {
+                            className: 'col-12', sections: [
+                                { className: 'h3', text: 'Sezione intera', icon: '' },
+                                { className: 'p-2', text: 'P1', icon: '' },
+                                { className: 'p-2', text: 'P2', icon: '' },
+                                { className: 'p-2', text: 'P3', icon: '' },
+                                { className: 'p-2', text: 'P4', icon: '' },
+                                { className: 'p-2', text: 'P5', icon: '' },
+                                { className: 'p-2', text: 'P6', icon: '' },
+                                { className: 'p-2', text: 'P7', icon: '' },
+                                { className: 'p-2', text: 'P8', icon: '' },
+                            ]
+                        },
+                    ]
+                },
+                // riga 3: due colonne asimmetriche
+                {
+                    className: 'row py-2', sections: [
+                        {
+                            className: 'col-sm-8', sections: [
+                                { className: 'h4', text: 'Ampia', icon: '' },
+                                { className: 'p-2', text: 'Testo 8-1', icon: '' },
+                                { className: 'p-2', text: 'Testo 8-2', icon: '' },
+                                { className: 'p-2', text: 'Testo 8-3', icon: '' },
+                                { className: 'p-2', text: 'Testo 8-4', icon: '' },
+                            ]
+                        },
+                        {
+                            className: 'col-sm-4', sections: [
+                                { className: 'h4', text: 'Stretta', icon: '' },
+                                { className: 'p-2', text: 'Testo 4-1', icon: '' },
+                                { className: 'p-2', text: 'Testo 4-2', icon: '' },
                             ]
                         },
                     ]
@@ -68,6 +126,8 @@ async function POPULATE_SHEETS() {
             ],
         },
         {
+            // REALISTICO: un CV credibile — contatti, header, competenze,
+            // esperienze con periodo/carica/descrizione, istruzione, footer
             id: 'qwerty-5678-qwerty',
             title: 'Realistico',
             sections: [
@@ -102,7 +162,7 @@ async function POPULATE_SHEETS() {
                 },
                 // Header
                 {
-                    className: 'row', sections: [
+                    className: 'row align-items-center', sections: [
                         {
                             className: 'col-sm-auto', sections: [
                                 { className: 'h-150px w-150px text-bg-info rounded-circle d-flex align-items-center justify-content-center', text: 'Immagine', icon: '' },
@@ -112,12 +172,12 @@ async function POPULATE_SHEETS() {
                             className: 'col-sm', sections: [
                                 { className: 'h4', text: 'Giuseppe Verdi', icon: '' },
                                 { className: 'h6', text: 'Full Stack Developer', icon: '' },
-                                { className: '', text: 'Lavoratore appassionato di tecnologia e design', icon: '' },
+                                { className: '', text: 'Sviluppatore con 8 anni di esperienza in applicazioni web e mobile', icon: '' },
                             ]
                         },
                     ]
                 },
-                // main
+                // main: sidebar competenze + esperienze
                 {
                     className: 'row', sections: [
                         {
@@ -135,14 +195,38 @@ async function POPULATE_SHEETS() {
                         },
                         {
                             className: 'col-sm-8', sections: [
+                                { className: 'w-100 h4', text: 'Esperienze', icon: '' },
                                 { className: 'p-3', text: '', icon: '' },
-                                { className: 'fw-bold', text: '2023', icon: '' },
-                                { className: 'h6', text: 'Verdini.srl', icon: '' },
-                                { className: '', text: 'Monitoraggio e manutenzione sistemi IT', icon: '' },
+                                { className: 'fw-bold', text: '2023 — Presente', icon: '' },
+                                { className: 'h6', text: 'Senior Developer — Verdini.srl', icon: '' },
+                                { className: '', text: 'Progettazione e sviluppo di applicazioni web su misura', icon: '' },
                                 { className: 'p-3', text: '', icon: '' },
-                                { className: 'fw-bold', text: '2022', icon: '' },
-                                { className: 'h6', text: 'Rossani.spa', icon: '' },
-                                { className: '', text: 'Monitoraggio e manutenzione sistemi IT', icon: '' },
+                                { className: 'fw-bold', text: '2021 — 2023', icon: '' },
+                                { className: 'h6', text: 'Frontend Developer — Rossani.spa', icon: '' },
+                                { className: '', text: 'Implementazione di interfacce responsive e design system', icon: '' },
+                                { className: 'p-3', text: '', icon: '' },
+                                { className: 'fw-bold', text: '2019 — 2021', icon: '' },
+                                { className: 'h6', text: 'Junior Developer — Bianchi.eur', icon: '' },
+                                { className: '', text: 'Manutenzione siti e supporto al team di sviluppo', icon: '' },
+                            ]
+                        },
+                    ]
+                },
+                // Istruzione e certificazioni
+                {
+                    className: 'row', sections: [
+                        {
+                            className: 'col-sm-6', sections: [
+                                { className: 'w-100 h4', text: 'Istruzione', icon: '' },
+                                { className: 'h6', text: 'Laurea in Informatica', icon: '' },
+                                { className: '', text: 'Università degli Studi di Roma — 2019', icon: '' },
+                            ]
+                        },
+                        {
+                            className: 'col-sm-6', sections: [
+                                { className: 'w-100 h4', text: 'Certificazioni', icon: '' },
+                                { className: 'h6', text: 'AWS Certified Developer', icon: '' },
+                                { className: '', text: 'Rilasciata nel 2022', icon: '' },
                             ]
                         },
                     ]
@@ -152,7 +236,7 @@ async function POPULATE_SHEETS() {
                     className: 'm-3 alert alert-info', sections: [
                         {
                             className: 'col-sm', sections: [
-                                { className: '', text: 'Footer', icon: '' }
+                                { className: '', text: 'Disponibile per nuove opportunità di lavoro', icon: '' }
                             ]
                         }
                     ]

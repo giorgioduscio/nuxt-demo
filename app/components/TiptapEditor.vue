@@ -34,6 +34,10 @@ watch(() => props.modelValue, (value) => {
 </template>
 <style lang="sass" scoped>
   // ProseMirror crea il DOM in modo imperativo: serve :deep()
+  // eredita il colore del contenitore (es. text-bg-* applicato al paragrafo)
+  :deep(.ProseMirror) :is(p, h1, h2, h3, h4, h5, h6, li, blockquote, pre)
+    color: inherit
+
   :deep(p), :deep(h1), :deep(h2), :deep(h3), :deep(h4), :deep(h5), :deep(h6)
     margin: 0 !important
 

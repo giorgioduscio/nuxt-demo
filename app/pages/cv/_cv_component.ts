@@ -4,7 +4,7 @@ import { ui_addCopyFeedback, ui_copy, ui_download, ui_paste, ui_upload } from '~
 import { toast } from '~~/tools/feedbacksUI'
 
 // store della pagina CV: un'unica istanza con 3 aree di responsabilità
-// CV = operazioni sul foglio, INTERACTIONS = interazione utente, SHARE = copia/incolla
+// CV = operazioni sul foglio, SELECTION = elemento selezionato, EDITOR = editor/bottombar, SHARE = copia/incolla
 export const useCvComponent = defineStore('cv-component', () => {
   const route = useRoute()
 
@@ -12,7 +12,14 @@ export const useCvComponent = defineStore('cv-component', () => {
   const CV = new class {
     // READ
     id = ref(route.params.id as string)
-    sheet = useFetch<Sheet>(() => `/api/sheets/${this.id.value}`, { deep: true }).data
+    sheet = ref<Sheet | null>(null)
+
+    // carica la sheet: $fetch invece di useFetch perché lo store può essere
+    // istanziato dopo il mount (useFetch è riservato all'setup dei componenti)
+    sheet_load = async () => {
+      if (this.sheet.value) return
+      this.sheet.value = await $fetch<Sheet>(`/api/sheets/${this.id.value}`)
+    }
     GDPR_TEXT = 'Autorizzo il trattamento dei miei dati personali presenti nel CV ai sensi del Decreto Legislativo 30 giugno 2003, n. 196 "Codice in materia di protezione dei dati personali" e dell\'art. 13 del GDPR (Regolamento UE 2016/679).'
 
     // trova un elemento in base alle coordinate (indici di path nella gerarchia)
@@ -33,12 +40,15 @@ export const useCvComponent = defineStore('cv-component', () => {
     }
 
     // id DOM effimeri: mai serializzati nella sheet (WeakMap → niente JSON, niente validazione)
+    // toRaw: il template passa la proxy reactiva, i metodi l'oggetto raw —
+    // senza toRaw sarebbero due chiavi diverse e data-pid non combacerebbe
     private node_ids = new WeakMap<object, string>()
     node_id = (node: object): string => {
-      let id = this.node_ids.get(node)
+      const key = toRaw(node)
+      let id = this.node_ids.get(key)
       if (!id) {
         id = crypto.randomUUID()
-        this.node_ids.set(node, id)
+        this.node_ids.set(key, id)
       }
       return id
     }
@@ -175,21 +185,53 @@ export const useCvComponent = defineStore('cv-component', () => {
   }
 
 
-  // INTERACTIONS: selezione elemento, doppio click, modale proporzioni
-  interface ToolButton {
+  interface ButtonsGroup {
     label: string
     icon: string
-    className?: string
-    action: (editor: Editor | null) => void
-    active?: (editor: Editor) => boolean
-    requires_editor?: boolean // false se il pulsante non serve un editor Tiptap attivo
+    type: 'select' | 'group' | 'buttons'
+    is_selected?: boolean   // rendering: un'opzione del gruppo è attiva
+    selected_icon?: string  // rendering: icona + className del primo bottone attivo
+    buttons: {
+      label: string
+      icon: string
+      className?: string
+      action: (editor: Editor | null, node: SheetNode | undefined) => void
+      active?: (editor: Editor | null, node: SheetNode | undefined) => boolean
+      requires_editor?: boolean // false se il pulsante non serve un editor Tiptap attivo
+      is_active?: boolean   // rendering: il bottone è attivo nel contesto corrente
+      disabled?: boolean    // rendering: il bottone non può essere usato ora
+      run?: () => void      // rendering: esegue action con editor e nodo già risolti
+    }[]
   }
-  const INTERACTIONS = new class {
+
+  // SELECTION: coordinata, nodo selezionato e bottoni che agiscono su di esso
+  const SELECTION = new class {
     // coords dell'elemento selezionato
-    node_coordinates = ref<number[]>([])
+    coordinates = ref<number[]>([])
+    coordinates_set = (params?: number[]) => {
+      this.coordinates.value = params?.length ? params : []
+    }
+
+    // true se le coords corrispondono all'elemento selezionato (target_node)
+    is_target = (...coords: number[]) => {
+      const current = this.coordinates.value
+      return coords.length === current.length && coords.every((c, i) => c === current[i])
+    }
+
+    // nodo selezionato dall'utente (riferimento live: le modifiche al template scrivono sui dati)
+    target_node = computed(() => {
+      return CV.find_element(...this.coordinates.value)
+    })
+    // classi CSS del nodo selezionato: computed → i bottoni si aggiornano
+    // a ogni modifica di className (colore, formati, ...)
+    target_classes = computed(() =>
+      new Set((this.target_node.value?.className ?? '').split(/\s+/).filter(Boolean))
+    )
+
+    
 
     // proporzioni delle colonne: nome → classi bootstrap delle colonne
-    readonly column_proportions = {
+    readonly proportions = {
       'Singola': ['col-12'],
       'Doppia': ['col-sm-6', 'col-sm-6'],
       'Tripla': ['col-sm-4', 'col-sm-4', 'col-sm-4'],
@@ -197,107 +239,168 @@ export const useCvComponent = defineStore('cv-component', () => {
       'Aside destra': ['col-sm-8', 'col-sm-4'],
       'Aside laterali': ['col-sm-3', 'col-sm-6', 'col-sm-3'],
     }
-
-    set_coordinates = (params?: number[]) => {
-      this.node_coordinates.value = params?.length ? params : []
-    }
-
-    // true se le coords corrispondono all'elemento selezionato (target_node)
-    is_target = (...coords: number[]) => {
-      const current = this.node_coordinates.value
-      return coords.length === current.length && coords.every((c, i) => c === current[i])
-    }
-
-    // nodo selezionato dall'utente (riferimento live: le modifiche al template scrivono sui dati)
-    target_node = computed(() => {
-      return CV.find_element(...this.node_coordinates.value)
-    })
-
     // proporzione scelta nella modale: risolve label → classi colonna
     // e accoda una nuova sezione in fondo al documento
-    on_proportion = (label: string) => {
-      const columns = this.column_proportions[label as keyof typeof this.column_proportions]
+    proportion_get = (label: string) => {
+      const columns = this.proportions[label as keyof typeof this.proportions]
       if (!columns) return console.error('Proporzione sconosciuta:', label)
       CV.add_section_bottom(columns)
     }
 
-    // EDITOR: istanza Tiptap attiva (focus su un paragrafo) per i comandi della bottombar
-    active_editor = shallowRef<Editor | null>(null) // shallowRef: ref() unwraperebbe la classe Editor
+
+    // COLORI
+    // colori di sfondo applicabili al nodo selezionato (classi text-bg-* di Bootstrap)
+    private colors: [label: string, className: string][] = [
+      ['Nessuno', ''],
+      ['Chiaro', 'text-bg-light'],
+      ['Info', 'text-bg-info'],
+      ['Giallo', 'text-bg-warning'],
+      ['Blu', 'text-bg-primary'],
+      ['Grigio', 'text-bg-secondary'],
+      ['Rosso', 'text-bg-danger'],
+      ['Scuro', 'text-bg-dark'],
+    ]
+
+    // classe text-bg-* corrente sul nodo selezionato ('' se nessuna)
+    target_color = () =>
+      [...this.target_classes.value].find(c => c.startsWith('text-bg-')) ?? ''
+
+    // sostituisce le classi text-bg-* del nodo selezionato con `bg` ('' = rimuove)
+    target_color_set = (bg: string) => {
+      const node = this.target_node.value
+      if (!this.coordinates.value.length || !node) return console.error('Nessun nodo selezionato')
+
+      HISTORY.push_state()
+      const classes = (node.className ?? '').split(/\s+/).filter(c => c && !c.startsWith('text-bg-'))
+      if (bg) classes.push(bg)
+      CV.sheet_update(this.coordinates.value, 'className', classes.join(' '))
+    }
+
+    // pulsanti che agiscono sul nodo selezionato (qualunque livello)
+    tool_buttons: ButtonsGroup[] = [
+      {
+        label: 'Elemento', icon: 'bi-trash', type:'buttons',
+        buttons: [
+          // rimuove il nodo selezionato (qualunque livello: riga, colonna, paragrafo)
+          { label: 'Rimuovi elemento', icon: 'bi-trash', requires_editor: false, className: 'btn-outline-danger',
+            action: () => { const c = this.coordinates.value; if (c.length) CV.sheet_delete(...c) }
+          },
+        ],
+      },
+      {
+        label: 'Colori', icon: 'bi-palette', type:'select',
+        buttons: this.colors.map(([label, bg]) => ({
+          label, icon: 'bi-palette', className: bg,
+          action: () => this.target_color_set(bg),
+          active: () => this.target_color() === bg,
+        })),
+      },
+    ];
+
+    close_dropdown(e:Event){
+      const dropdown_menu = (e.target as HTMLElement).closest('.dropdown-menu');      
+      dropdown_menu?.classList.remove('show')
+    }
+  }
+
+
+  // EDITOR: editor Tiptap attivo, bottoni di formattazione e UI della pagina
+  const EDITOR = new class {
+    // istanza Tiptap attiva (focus su un paragrafo) per i comandi della bottombar
     private tracked_editors = new WeakSet<Editor>()
     editor_state = ref(0) // transazioni editor → ricalcolo is_active dei pulsanti
-
+    
     // impostato dall'emit focus di TiptapEditor: attiva l'editor e gli aggancia il listener
-    set_active_editor = (editor: Editor) => {
+    active_editor = shallowRef<Editor | null>(null) // shallowRef: ref() unwraperebbe la classe Editor
+    active_editor_set = (editor: Editor) => {
       this.active_editor.value = editor.isDestroyed ? null : editor
       if (editor.isDestroyed || this.tracked_editors.has(editor)) return
       this.tracked_editors.add(editor)
       editor.on('transaction', () => { this.editor_state.value++ })
     }
 
-    private tool_buttons: Record<string, ToolButton[]> = {
-      // rimuove il nodo selezionato (livello paragrafo)
-      'Paragrafo': [
-        { label: 'Rimuovi paragrafo', icon: 'bi-trash', requires_editor: false, className: 'btn-outline-danger',
-          action: () => { const c = this.node_coordinates.value; if (c.length === 3) CV.sheet_delete(...c) } 
-        },
-      ],
 
-      'Titoli, bi-type-h1':[
-        { label: 'Titolo 1', icon: 'bi-type-h1', action: (e) => e?.chain().focus().toggleHeading({ level: 1 }).run(), active: (e) => e.isActive('heading', { level: 1 }) },
-        { label: 'Titolo 2', icon: 'bi-type-h2', action: (e) => e?.chain().focus().toggleHeading({ level: 2 }).run(), active: (e) => e.isActive('heading', { level: 2 }) },
-        { label: 'Titolo 3', icon: 'bi-type-h3', action: (e) => e?.chain().focus().toggleHeading({ level: 3 }).run(), active: (e) => e.isActive('heading', { level: 3 }) },
-        { label: 'Titolo 4', icon: 'bi-type-h4', action: (e) => e?.chain().focus().toggleHeading({ level: 4 }).run(), active: (e) => e.isActive('heading', { level: 4 }) },
-      ],
+    // pulsanti di formattazione testo: mostrati solo quando è selezionato un paragrafo
+    editor_buttons: ButtonsGroup[] = [
+      {
+        label: 'Titoli', icon: 'bi-type-h1', type:'select',
+        buttons: [
+          { label: 'Titolo 1', icon: 'bi-type-h1', action: (e) => e?.chain().focus().toggleHeading({ level: 1 }).run(), active: (e) => !!e && e.isActive('heading', { level: 1 }) },
+          { label: 'Titolo 2', icon: 'bi-type-h2', action: (e) => e?.chain().focus().toggleHeading({ level: 2 }).run(), active: (e) => !!e && e.isActive('heading', { level: 2 }) },
+          { label: 'Titolo 3', icon: 'bi-type-h3', action: (e) => e?.chain().focus().toggleHeading({ level: 3 }).run(), active: (e) => !!e && e.isActive('heading', { level: 3 }) },
+          { label: 'Titolo 4', icon: 'bi-type-h4', action: (e) => e?.chain().focus().toggleHeading({ level: 4 }).run(), active: (e) => !!e && e.isActive('heading', { level: 4 }) },
+          { label: 'Titolo 5', icon: 'bi-type-h5', action: (e) => e?.chain().focus().toggleHeading({ level: 5 }).run(), active: (e) => !!e && e.isActive('heading', { level: 5 }) },
+          { label: 'Titolo 6', icon: 'bi-type-h6', action: (e) => e?.chain().focus().toggleHeading({ level: 6 }).run(), active: (e) => !!e && e.isActive('heading', { level: 6 }) },
+          { label: 'Testo', icon: 'bi-alphabet', action: (e) => e?.chain().focus().setParagraph().run(), active: (e) => !!e && e.isActive('paragraph') },
+        ],
+      },
+      {
+        label: 'Formattazione', icon: 'bi-type-bold', type:'group',
+        buttons: [
+          { label: 'Grassetto', icon: 'bi-type-bold', action: (e) => e?.chain().focus().toggleBold().run(), active: (e) => !!e && e.isActive('bold') },
+          { label: 'Corsivo', icon: 'bi-type-italic', action: (e) => e?.chain().focus().toggleItalic().run(), active: (e) => !!e && e.isActive('italic') },
+          { label: 'Barrato', icon: 'bi-type-strikethrough', action: (e) => e?.chain().focus().toggleStrike().run(), active: (e) => !!e && e.isActive('strike') },
+          { label: 'Sottolineato', icon: 'bi-type-underline', action: (e) => e?.chain().focus().toggleUnderline().run(), active: (e) => !!e && e.isActive('underline') },
+        ],
+      },
+      {
+        label: 'Elenchi', icon: 'bi-list-ul', type:'group',
+        buttons: [
+          { label: 'Puntato', icon: 'bi-list-ul', action: (e) => e?.chain().focus().toggleBulletList().run(), active: (e) => !!e && e.isActive('bulletList') },
+          { label: 'Numerato', icon: 'bi-list-ol', action: (e) => e?.chain().focus().toggleOrderedList().run(), active: (e) => !!e && e.isActive('orderedList') },
+        ],
+      },
+    ]
 
-      'Formattazione, bi-type-bold':[
-        { label: 'Grassetto', icon: 'bi-type-bold', action: (e) => e?.chain().focus().toggleBold().run(), active: (e) => e.isActive('bold') },
-        { label: 'Corsivo', icon: 'bi-type-italic', action: (e) => e?.chain().focus().toggleItalic().run(), active: (e) => e.isActive('italic') },
-        { label: 'Barrato', icon: 'bi-type-strikethrough', action: (e) => e?.chain().focus().toggleStrike().run(), active: (e) => e.isActive('strike') },
-      ],
-
-      'Elenchi, bi-list-ul':[
-        { label: 'Puntato', icon: 'bi-list-ul', action: (e) => e?.chain().focus().toggleBulletList().run(), active: (e) => e.isActive('bulletList') },
-        { label: 'Numerato', icon: 'bi-list-ol', action: (e) => e?.chain().focus().toggleOrderedList().run(), active: (e) => e.isActive('orderedList') },
-      ],
-    }
-
-    // esegue l'action di un tool button con l'editor attivo (tipi grezzi, niente proxy)
-    run_tool_button = (b: ToolButton) => b.action(this.active_editor.value)
-
-    // raggruppa i pulsanti per chiave 'Label, icon', calcolando is_active
-    // sul editor attivo (editor_state forza il ricalcolo a ogni transazione)
-    grouped_tool_buttons = computed(() => {
+    // TUTTI i pulsanti della bottombar, risolti per il rendering:
+    // is_active/disabled sui bottoni, is_selected/selected_icon sul gruppo.
+    // editor_buttons solo quando è selezionato un paragrafo (coords.length === 3)
+    tool_buttons = computed<ButtonsGroup[]>(() => {
       const e = this.active_editor.value
+      const node = SELECTION.target_node.value
       void this.editor_state.value
-      return Object.entries(this.tool_buttons).map(([key, buttons]) => {
-        const [label = '', icon = ''] = key.split(', ')
+      const groups = SELECTION.tool_buttons.concat(
+        SELECTION.coordinates.value.length === 3 
+          ? this.editor_buttons : []
+      )
+      
+      return groups.map(group => {
+        const buttons = group.buttons.map(b => ({
+          ...b,
+          is_active: !!b.active?.(e, node),
+          disabled: b.requires_editor !== false && !e,
+          run: () => b.action(e, node),
+        }))
+        const active = buttons.find(b => b.is_active)
         return {
-          label,
-          icon,
-          buttons: buttons.map(b => ({ ...b, is_active: !!e && !!b.active?.(e) })),
+          ...group,
+          buttons,
+          is_selected: group.type==='group' ? !!active : false,
+          // icona del bottone attivo + sua className (es. text-bg-* per i colori)
+          selected_icon: active ? [active.icon, active.className].filter(Boolean).join(' ') : group.icon,
         }
       })
     })
 
-    // flag: durante i click simulati close_dropdowns non deve riattivarsi
+    // flag: durante i click simulati dropdown_close non deve riattivarsi
     // (i toggle cliccati sparerebbero il dropdown appena aperto)
-    private closing_dropdowns = false
+    private dropdown_state = false
 
     // chiude i dropdown aperti simulando un click sul loro toggle:
     // Bootstrap gestisce così classi, aria-expanded e stato interno.
     // il click è differito (setTimeout): prima Bootstrap apre il nuovo dropdown,
     // poi i vecchi toggle vengono cliccati e si chiudono
-    close_dropdowns(e: Event) {
-      if (this.closing_dropdowns) return
+    dropdown_close(e: Event) {
+      if (this.dropdown_state) return
       const current = (e.target as HTMLElement).closest('.dropdown')
       const toggles = [...document.querySelectorAll<HTMLElement>('.dropdown-menu.show')]
         .filter(menu => menu.closest('.dropdown') !== current)
         .map(menu => menu.closest('.dropdown')?.querySelector<HTMLElement>('.dropdown-toggle'))
         .filter((t): t is HTMLElement => !!t)
       setTimeout(() => {
-        this.closing_dropdowns = true
+        this.dropdown_state = true
         toggles.forEach(t => t.click())
-        this.closing_dropdowns = false
+        this.dropdown_state = false
       })
     }
   }
@@ -326,7 +429,7 @@ export const useCvComponent = defineStore('cv-component', () => {
         }
         HISTORY.push_state()
         CV.sheet.value = { ...parsed, id: current.id, title: current.title }
-        INTERACTIONS.set_coordinates()
+        SELECTION.coordinates_set()
       } catch (err) {
         console.error('Incollo fallito:', err)
       }
@@ -352,7 +455,7 @@ export const useCvComponent = defineStore('cv-component', () => {
         }
         HISTORY.push_state()
         CV.sheet.value = { ...parsed, id: current.id }
-        INTERACTIONS.set_coordinates()
+        SELECTION.coordinates_set()
       } catch (err) {
         console.error('Upload fallito:', err)
       }
@@ -425,7 +528,7 @@ export const useCvComponent = defineStore('cv-component', () => {
       if (!current || !prev) return
       this.redo_state.value.push(JSON.parse(JSON.stringify(current)))
       CV.sheet.value = prev
-      INTERACTIONS.set_coordinates()
+      SELECTION.coordinates_set()
     }
 
     redo_execute = () => {
@@ -434,9 +537,9 @@ export const useCvComponent = defineStore('cv-component', () => {
       if (!current || !next) return
       this.undo_state.value.push(JSON.parse(JSON.stringify(current)))
       CV.sheet.value = next
-      INTERACTIONS.set_coordinates()
+      SELECTION.coordinates_set()
     }
   }
 
-  return { CV, INTERACTIONS, SHARE, HISTORY }
+  return { CV, SELECTION, EDITOR, SHARE, HISTORY }
 })
