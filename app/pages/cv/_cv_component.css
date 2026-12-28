@@ -20,3 +20,35 @@
             [data-element="paragraph"] {
                 outline-color: green;
             }
+
+/* ombra del testo: Bootstrap non ha una utility text-shadow */
+.text-shadow {
+    text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.35);
+}
+/* rimmuove il margine degli heading */
+.h1, .h2, .h3, .h4, .h5, .h6, h1, h2, h3, h4, h5, h6{
+    margin-bottom: 0 !important;
+}
+
+/* stampa: nasconde gli elementi di interfaccia e le selezioni */
+@media print {
+    .hide-print {
+        display: none !important;
+    }
+    [data-element].is-selected {
+        outline: none !important;
+        background-color: transparent !important;
+    }
+    main {
+        box-shadow: none !important;
+        max-width: none !important;
+        min-height: 0 !important;
+    }
+    /* i browser non stampano gli sfondi di default: forza colori e bg
+       (:deep perché il contenuto Tiptap ha scope-id diverso) */
+    main,
+    main :deep(*) {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+}

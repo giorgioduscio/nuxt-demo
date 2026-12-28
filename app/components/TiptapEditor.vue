@@ -1,7 +1,62 @@
 <script setup lang="ts">
 import { EditorContent, useEditor } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
+import TextAlign from '@tiptap/extension-text-align'
+import { Extension, Mark } from '@tiptap/core'
 import type { Editor, JSONContent } from '@tiptap/core'
+
+// mark inline: formattazioni applicabili a porzioni di testo (come bold)
+const Small = Mark.create({
+  name: 'small',
+  parseHTML: () => [{ tag: 'small' }],
+  renderHTML: () => ['small', 0],
+})
+const Monospace = Mark.create({
+  name: 'monospace',
+  parseHTML: () => [{ tag: 'span.font-monospace' }],
+  renderHTML: () => ['span', { class: 'font-monospace' }, 0],
+})
+const TextShadow = Mark.create({
+  name: 'textShadow',
+  parseHTML: () => [{ tag: 'span.text-shadow' }],
+  renderHTML: () => ['span', { class: 'text-shadow' }, 0],
+})
+
+// attributo blocco: .lead di Bootstrap sul textblock corrente (stesso schema di TextAlign)
+const LEAD_TYPES = ['heading', 'paragraph', 'bulletList', 'orderedList', 'listItem']
+const Lead = Extension.create({
+  name: 'lead',
+  addGlobalAttributes() {
+    return [{
+      types: LEAD_TYPES,
+      attributes: {
+        lead: {
+          default: null,
+          parseHTML: el => el.classList.contains('lead') ? true : null,
+          renderHTML: attrs => attrs.lead ? { class: 'lead' } : {},
+        },
+      },
+    }]
+  },
+  addCommands() {
+    return {
+      toggleLead: () => ({ editor, commands }) => {
+        const apply = editor.isActive({ lead: true })
+          ? (t: string) => commands.resetAttributes(t, 'lead')
+          : (t: string) => commands.updateAttributes(t, { lead: true })
+        return LEAD_TYPES.map(apply).some(Boolean)
+      },
+    }
+  },
+})
+
+declare module '@tiptap/core' {
+  interface Commands<ReturnType> {
+    lead: {
+      toggleLead: () => ReturnType
+    }
+  }
+}
 
 const props = defineProps<{ modelValue?: JSONContent | string, show_toolbar?: boolean }>()
 const emit = defineEmits<{
@@ -12,7 +67,7 @@ const emit = defineEmits<{
 
 const editor = useEditor({
   content: props.modelValue || '',
-  extensions: [StarterKit],
+  extensions: [StarterKit, TextAlign.configure({ types: LEAD_TYPES }), Lead, Small, Monospace, TextShadow],
   //@ts-ignore
   immediatelyRender: false, // necessario per SSR/Nuxt
   onUpdate: ({ editor }) => emit('update:modelValue', editor.getJSON()),
@@ -48,4 +103,8 @@ watch(() => props.modelValue, (value) => {
     float: left
     height: 0
     pointer-events: none
+
+  // ombra testo: mark textShadow → span.text-shadow
+  :deep(.text-shadow)
+    text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.35)
 </style>

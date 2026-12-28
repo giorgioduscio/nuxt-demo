@@ -179,7 +179,7 @@ onMounted(()=>{
 
         <!-- card -->
         <article v-for="sheet in filteredSheets" :key="sheet.id" 
-                  class="flex-grow-1" style="min-width: 100px;">
+                  class="min-w-100px max-w-300px flex-grow-1">
           <div class="text-bg-dark shadow rounded overflow-hidden position-relative">
             <!-- CHECKBOX -->
             <div class="position-absolute top-0 start-0 p-2 z-index-1">

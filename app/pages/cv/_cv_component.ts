@@ -104,7 +104,7 @@ export const useCvComponent = defineStore('cv-component', () => {
         const column = this.empty_node()
         column.className = `${colClass} py-2`
 
-        const paragraph = this.empty_node('')
+        const paragraph = this.empty_node('text-start')
         paragraph.text = ''
         paragraph.icon = ''
         column.sections = [paragraph]
@@ -189,20 +189,25 @@ export const useCvComponent = defineStore('cv-component', () => {
     label: string
     icon: string
     type: 'select' | 'group' | 'buttons'
+    requires_paragraph?: boolean // true = mostrato solo con un paragrafo selezionato (coords.length === 3)
     is_selected?: boolean   // rendering: un'opzione del gruppo è attiva
     selected_icon?: string  // rendering: icona + className del primo bottone attivo
+    selected_class?: string // rendering: className del primo bottone attivo (es. text-bg-*)
     buttons: {
       label: string
       icon: string
       className?: string
       action: (editor: Editor | null, node: SheetNode | undefined) => void
       active?: (editor: Editor | null, node: SheetNode | undefined) => boolean
-      requires_editor?: boolean // false se il pulsante non serve un editor Tiptap attivo
       is_active?: boolean   // rendering: il bottone è attivo nel contesto corrente
-      disabled?: boolean    // rendering: il bottone non può essere usato ora
       run?: () => void      // rendering: esegue action con editor e nodo già risolti
     }[]
   }
+
+  // tipi di nodo su cui TextAlign è attivo (stessa lista di TiptapEditor.vue)
+  const TEXT_ALIGN_TYPES = ['heading', 'paragraph', 'bulletList', 'orderedList', 'listItem']
+  const text_align_active = (e: Editor | null, align: string) =>
+    !!e && TEXT_ALIGN_TYPES.some(t => e.isActive(t, { textAlign: align }))
 
   // SELECTION: coordinata, nodo selezionato e bottoni che agiscono su di esso
   const SELECTION = new class {
@@ -250,7 +255,7 @@ export const useCvComponent = defineStore('cv-component', () => {
 
     // COLORI
     // colori di sfondo applicabili al nodo selezionato (classi text-bg-* di Bootstrap)
-    private colors: [label: string, className: string][] = [
+    readonly colors: [label: string, className: string][] = [
       ['Nessuno', ''],
       ['Chiaro', 'text-bg-light'],
       ['Info', 'text-bg-info'],
@@ -276,26 +281,33 @@ export const useCvComponent = defineStore('cv-component', () => {
       CV.sheet_update(this.coordinates.value, 'className', classes.join(' '))
     }
 
-    // pulsanti che agiscono sul nodo selezionato (qualunque livello)
-    tool_buttons: ButtonsGroup[] = [
-      {
-        label: 'Elemento', icon: 'bi-trash', type:'buttons',
-        buttons: [
-          // rimuove il nodo selezionato (qualunque livello: riga, colonna, paragrafo)
-          { label: 'Rimuovi elemento', icon: 'bi-trash', requires_editor: false, className: 'btn-outline-danger',
-            action: () => { const c = this.coordinates.value; if (c.length) CV.sheet_delete(...c) }
-          },
-        ],
-      },
-      {
-        label: 'Colori', icon: 'bi-palette', type:'select',
-        buttons: this.colors.map(([label, bg]) => ({
-          label, icon: 'bi-palette', className: bg,
-          action: () => this.target_color_set(bg),
-          active: () => this.target_color() === bg,
-        })),
-      },
-    ];
+    // toggle di una classe CSS singola sul nodo selezionato (es. shadow, text-shadow)
+    class_toggle = (cls: string) => {
+      const node = this.target_node.value
+      if (!this.coordinates.value.length || !node) return console.error('Nessun nodo selezionato')
+
+      HISTORY.push_state()
+      const classes = (node.className ?? '').split(/\s+/).filter(Boolean)
+      const i = classes.indexOf(cls)
+      if (i >= 0) classes.splice(i, 1)
+      else classes.push(cls)
+      CV.sheet_update(this.coordinates.value, 'className', classes.join(' '))
+    }
+
+    // CLASSI DI ALLINEAMENTO/testo: text-start, text-center, text-end, text-justify
+    // sono esclusive: ne resta al massimo una (click sulla attiva → torna default)
+    private align_classes = ['text-start', 'text-center', 'text-end', 'text-justify']
+    text_align_set = (align: string) => {
+      const node = this.target_node.value
+      if (!this.coordinates.value.length || !node) return console.error('Nessun nodo selezionato')
+
+      HISTORY.push_state()
+      const classes = (node.className ?? '').split(/\s+/)
+        .filter(c => c && !this.align_classes.includes(c))
+      if (!this.target_classes.value.has(align)) classes.push(align)
+      CV.sheet_update(this.coordinates.value, 'className', classes.join(' '))
+    }
+    class_has = (cls: string) => this.target_classes.value.has(cls)
 
     close_dropdown(e:Event){
       const dropdown_menu = (e.target as HTMLElement).closest('.dropdown-menu');      
@@ -320,10 +332,37 @@ export const useCvComponent = defineStore('cv-component', () => {
     }
 
 
-    // pulsanti di formattazione testo: mostrati solo quando è selezionato un paragrafo
+    // pulsanti della bottombar: quelli con requires_paragraph compaiono solo
+    // quando è selezionato un paragrafo (coords.length === 3)
     editor_buttons: ButtonsGroup[] = [
+      // ELEMENTI SINGOLI
       {
-        label: 'Titoli', icon: 'bi-type-h1', type:'select',
+        label: 'Elemento', icon: 'bi-trash', type:'buttons',
+        buttons: [
+          // nasconde la toolbar dell'editor
+          { label: 'Nascondi toolbar', icon: 'bi-chevron-down',className: 'btn-outline-light',
+            action: () => {
+              SELECTION.coordinates.value = [] // svuota la selezione
+              this.active_editor.value?.commands.blur() // rimuove focus 
+            }
+          },
+          // rimuove il nodo selezionato (qualunque livello: riga, colonna, paragrafo)
+          { label: 'Rimuovi elemento', icon: 'bi-trash',className: 'btn-outline-danger',
+            action: () => { const c = SELECTION.coordinates.value; if (c.length) CV.sheet_delete(...c) }
+          },
+        ],
+      },
+      // COLORI
+      { label: 'Colori', icon: 'bi-palette', type:'select',
+        buttons: SELECTION.colors.map(([label, bg]) => ({
+          label, icon: 'bi-palette', className: bg,
+          action: () => SELECTION.target_color_set(bg),
+          active: () => SELECTION.target_color() === bg,
+        })),
+      },
+      // TITOLI
+      {
+        label: 'Titoli', icon: 'bi-type', type:'select', requires_paragraph: true,
         buttons: [
           { label: 'Titolo 1', icon: 'bi-type-h1', action: (e) => e?.chain().focus().toggleHeading({ level: 1 }).run(), active: (e) => !!e && e.isActive('heading', { level: 1 }) },
           { label: 'Titolo 2', icon: 'bi-type-h2', action: (e) => e?.chain().focus().toggleHeading({ level: 2 }).run(), active: (e) => !!e && e.isActive('heading', { level: 2 }) },
@@ -331,44 +370,107 @@ export const useCvComponent = defineStore('cv-component', () => {
           { label: 'Titolo 4', icon: 'bi-type-h4', action: (e) => e?.chain().focus().toggleHeading({ level: 4 }).run(), active: (e) => !!e && e.isActive('heading', { level: 4 }) },
           { label: 'Titolo 5', icon: 'bi-type-h5', action: (e) => e?.chain().focus().toggleHeading({ level: 5 }).run(), active: (e) => !!e && e.isActive('heading', { level: 5 }) },
           { label: 'Titolo 6', icon: 'bi-type-h6', action: (e) => e?.chain().focus().toggleHeading({ level: 6 }).run(), active: (e) => !!e && e.isActive('heading', { level: 6 }) },
-          { label: 'Testo', icon: 'bi-alphabet', action: (e) => e?.chain().focus().setParagraph().run(), active: (e) => !!e && e.isActive('paragraph') },
+          { label: 'Testo', icon: 'bi-type', action: (e) => e?.chain().focus().setParagraph().run(), active: (e) => !!e && e.isActive('paragraph') },
         ],
       },
-      {
-        label: 'Formattazione', icon: 'bi-type-bold', type:'group',
+      // FORMATTAZIONE
+      { label: 'Formattazione elemento', icon: 'bi-card-heading', type:'select',
+        buttons: [
+          { label: 'Ombra', icon: 'bi-layers', 
+            action: () => SELECTION.class_toggle('shadow'), 
+            active: () => SELECTION.class_has('shadow') 
+          },
+          { label: 'Tondo', icon: 'bi-circle',
+            action: () => {
+              if (SELECTION.class_has('rounded')) {
+                SELECTION.class_toggle('rounded');
+              }
+              SELECTION.class_toggle('rounded-circle');
+            }, 
+            active: () => SELECTION.class_has('rounded-circle') 
+          },
+          { label: 'Angoli arrotondati', icon: 'bi-square-fill',
+            action: () =>{
+              if (SELECTION.class_has('rounded-circle')) {
+                SELECTION.class_toggle('rounded-circle');
+              }
+              SELECTION.class_toggle('rounded');
+            }, 
+            active: () => SELECTION.class_has('rounded') },
+          { label: 'Opaco', icon: 'bi-circle-half',
+            action: () => SELECTION.class_toggle('opacity-75'), 
+            active: () => SELECTION.class_has('opacity-75') 
+          },
+        ],
+      },
+      { label: 'Formattazione testo', icon: 'bi-fonts', type:'group', requires_paragraph: true,
         buttons: [
           { label: 'Grassetto', icon: 'bi-type-bold', action: (e) => e?.chain().focus().toggleBold().run(), active: (e) => !!e && e.isActive('bold') },
           { label: 'Corsivo', icon: 'bi-type-italic', action: (e) => e?.chain().focus().toggleItalic().run(), active: (e) => !!e && e.isActive('italic') },
           { label: 'Barrato', icon: 'bi-type-strikethrough', action: (e) => e?.chain().focus().toggleStrike().run(), active: (e) => !!e && e.isActive('strike') },
           { label: 'Sottolineato', icon: 'bi-type-underline', action: (e) => e?.chain().focus().toggleUnderline().run(), active: (e) => !!e && e.isActive('underline') },
+          { label: 'Monospazio', icon: 'bi-fonts', className:'btn-dark font-monospace', 
+            action: (e) => e?.chain().focus().toggleMark('monospace').run(), 
+            active: (e) => !!e && e.isActive('monospace') 
+          },
+          { label: 'Piccolo', icon: 'bi-alphabet small',
+            action: (e) => e?.chain().focus().toggleMark('small').run(),
+            active: (e) => !!e && e.isActive('small') 
+          },
+          { label: 'Capolettera', icon: 'bi-alphabet lead',
+            action: (e) => e?.chain().focus().toggleLead().run(),
+            active: (e) => !!e && e.isActive({ lead: true }) 
+          },
+          { label: 'Ombra testo', icon: 'bi-shadows',
+            action: (e) => e?.chain().focus().toggleMark('textShadow').run(),
+            active: (e) => !!e && e.isActive('textShadow') 
+          },
         ],
       },
-      {
-        label: 'Elenchi', icon: 'bi-list-ul', type:'group',
+      // Elenchi
+      { label: 'Elenchi', icon: 'bi-list-ul', type:'group', requires_paragraph: true,
         buttons: [
           { label: 'Puntato', icon: 'bi-list-ul', action: (e) => e?.chain().focus().toggleBulletList().run(), active: (e) => !!e && e.isActive('bulletList') },
           { label: 'Numerato', icon: 'bi-list-ol', action: (e) => e?.chain().focus().toggleOrderedList().run(), active: (e) => !!e && e.isActive('orderedList') },
         ],
       },
+      // Allineamento
+      { label: 'Allineamento', icon: 'bi-text-left', type:'select', requires_paragraph: true,
+        buttons: [
+          { label: 'Allineato a sinistra', icon: 'bi-text-left',
+            action: (e) => e?.chain().focus().toggleTextAlign('left').run(),
+            active: (e) => text_align_active(e, 'left')
+          },
+          { label: 'Allineato al centro', icon: 'bi-text-center',
+            action: (e) => e?.chain().focus().toggleTextAlign('center').run(),
+            active: (e) => text_align_active(e, 'center')
+          },
+          { label: 'Allineato a destra', icon: 'bi-text-right',
+            action: (e) => e?.chain().focus().toggleTextAlign('right').run(),
+            active: (e) => text_align_active(e, 'right')
+          },
+          { label: 'Giustificato', icon: 'bi-justify',
+            action: (e) => e?.chain().focus().toggleTextAlign('justify').run(),
+            active: (e) => text_align_active(e, 'justify')
+          },
+        ],
+      },
     ]
 
     // TUTTI i pulsanti della bottombar, risolti per il rendering:
-    // is_active/disabled sui bottoni, is_selected/selected_icon sul gruppo.
-    // editor_buttons solo quando è selezionato un paragrafo (coords.length === 3)
+    // is_active sui bottoni, is_selected/selected_icon/selected_class sul gruppo.
+    // i gruppi con requires_paragraph compaiono solo se è selezionato un paragrafo
     tool_buttons = computed<ButtonsGroup[]>(() => {
       const e = this.active_editor.value
       const node = SELECTION.target_node.value
       void this.editor_state.value
-      const groups = SELECTION.tool_buttons.concat(
-        SELECTION.coordinates.value.length === 3 
-          ? this.editor_buttons : []
-      )
+      const is_paragraph = SELECTION.coordinates.value.length === 3
+      const groups = this.editor_buttons.filter(g => !g.requires_paragraph || is_paragraph)
       
       return groups.map(group => {
         const buttons = group.buttons.map(b => ({
           ...b,
           is_active: !!b.active?.(e, node),
-          disabled: b.requires_editor !== false && !e,
           run: () => b.action(e, node),
         }))
         const active = buttons.find(b => b.is_active)
@@ -376,8 +478,9 @@ export const useCvComponent = defineStore('cv-component', () => {
           ...group,
           buttons,
           is_selected: group.type==='group' ? !!active : false,
-          // icona del bottone attivo + sua className (es. text-bg-* per i colori)
-          selected_icon: active ? [active.icon, active.className].filter(Boolean).join(' ') : group.icon,
+          selected_icon: active ? active.icon : group.icon,
+          // className del bottone attivo (es. text-bg-*) → sfondo del toggle
+          selected_class: active?.className,
         }
       })
     })
@@ -486,7 +589,13 @@ export const useCvComponent = defineStore('cv-component', () => {
         icon: 'bi bi-upload',
         action: this.upload,
         className: "btn btn-dark text-info"
-      }
+      },
+      {
+        label: 'Stampa',
+        icon: 'bi bi-printer',
+        action: () => window.print(),
+        className: "btn btn-dark text-light"
+      },
     ]
   }
   

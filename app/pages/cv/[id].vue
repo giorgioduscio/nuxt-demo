@@ -23,7 +23,7 @@
 
 <template>
 <!-- modale aggiunta sezioni -->
-<Modal id="add-section-modal" title="Aggiungi sezione">
+<Modal id="add-section-modal" title="Aggiungi sezione" class="hide-print">
     <div class="d-flex flex-wrap gap-2 justify-content-center">
         <button v-for="(columns, label) in SELECTION.proportions" :key="label"
                 type="button"
@@ -52,7 +52,7 @@
 
 <section v-if="CV.sheet" @click="SELECTION.coordinates_set()">
     <!-- header -->
-    <header class="sticky-top py-2 text-bg-dark">
+    <header class="sticky-top py-2 text-bg-dark hide-print">
         <div class="px-0 container d-flex align-items-center">
             <NuxtLink to="/cv/list" class="px-2 btn btn-dark" title="Indietro">
                 <i class="bi bi-chevron-left"></i>
@@ -143,7 +143,7 @@
         </template> <!-- 1 LAYOUT -->
 
         <!-- aggiunta sezione in fondo -->
-        <div class="d-flex justify-content-center py-2">
+        <div class="d-flex justify-content-center py-2 hide-print">
             <button type="button"
                     data-bs-toggle="modal"
                     data-bs-target="#add-section-modal"
