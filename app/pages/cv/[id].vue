@@ -2,6 +2,7 @@
 <style scoped src="./_cv_component.css"></style>
 <script setup lang="ts">
     import { toast, ui_addCopyFeedback } from '~~/tools/feedbacksUI.ts'
+    import type { Editor, JSONContent } from '@tiptap/core'
     import { useCvComponent } from './_cv_component'
     import Toolbar from './_Toolbar.vue';
 
@@ -37,6 +38,46 @@
                       :key="i"
                       :class="[column.replace('-sm', ''), 'py-3 bg-light rounded']"></div>
             </div>
+        </button>
+    </div>
+</Modal>
+
+<Modal id="box-modal" :title="EDITOR.box_state.label">
+    <!-- DIREZIONI -->
+    <div class="py-2 d-flex gap-2 flex-wrap">
+        <button v-for="d in EDITOR.box.directions" :key="d.key"
+                type="button"
+                class="btn btn-dark btn-sm fs-5 flex-grow-1"
+                :title="d.label"
+                :class="{active: d.value}"
+                @click="EDITOR.box_direction(d.key)">
+            <i :class="['bi', d.key === 'none' ? 'bi-border' : `bi-border-${d.key}`]" />
+        </button>
+    </div>
+    <!-- GRANDEZZA -->
+    <div class="max-w-150px mx-auto input-group border rounded">
+        <!-- diminuisce la larghezza -->
+        <button class="btn btn-dark" @click="EDITOR.box_weight(-1)">
+            <i class="bi bi-dash" />
+        </button>
+        <!-- attuale valore della larghezza -->
+        <input class="form-control border-0 text-center" type="number"
+                :value="EDITOR.box.weight"
+                min="0" max="5"
+                @change="EDITOR.box_weight_set($event)">
+        <!-- aumenta la larghezza -->
+        <button class="btn btn-dark" @click="EDITOR.box_weight(1)">
+            <i class="bi bi-plus-lg" />
+        </button>
+    </div>
+    <!-- COLORI BORDI -->
+    <div v-if="EDITOR.box_state.key==='border'" 
+        class="py-2 d-flex gap-2 flex-wrap">
+        <button v-for="color in EDITOR.box_colors" :key="color.label" 
+                :title="color.label"
+                :class="[`btn ${color.className} flex-grow-1`, {'active': EDITOR.box.color.includes(color.label)}]"
+                @click="EDITOR.box_color(color.label)">
+            <i class="bi bi-palette" />
         </button>
     </div>
 </Modal>
@@ -133,8 +174,8 @@
                                 data-element="paragraph">
                                 <TiptapEditor  :model-value="_paragraph.text"
                                                 :show_toolbar="true"
-                                                @update:model-value="(json) => CV.sheet_update([_layout_i, _part_i, _paragraph_i], 'text', json)"
-                                                @focus="(e) => { EDITOR.active_editor_set(e); HISTORY.edit_focus() }" />
+                                                @update:model-value="(json: JSONContent) => CV.sheet_update([_layout_i, _part_i, _paragraph_i], 'text', json)"
+                                                @focus="(e: Editor) => { EDITOR.active_editor_set(e); HISTORY.edit_focus() }" />
                             </div>
                         </template> <!-- 3 PARAGRAFI -->
                     </div>

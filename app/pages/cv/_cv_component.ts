@@ -185,25 +185,6 @@ export const useCvComponent = defineStore('cv-component', () => {
   }
 
 
-  interface ButtonsGroup {
-    label: string
-    icon: string
-    type: 'select' | 'group' | 'buttons'
-    requires_paragraph?: boolean // true = mostrato solo con un paragrafo selezionato (coords.length === 3)
-    is_selected?: boolean   // rendering: un'opzione del gruppo è attiva
-    selected_icon?: string  // rendering: icona + className del primo bottone attivo
-    selected_class?: string // rendering: className del primo bottone attivo (es. text-bg-*)
-    buttons: {
-      label: string
-      icon: string
-      className?: string
-      action: (editor: Editor | null, node: SheetNode | undefined) => void
-      active?: (editor: Editor | null, node: SheetNode | undefined) => boolean
-      is_active?: boolean   // rendering: il bottone è attivo nel contesto corrente
-      run?: () => void      // rendering: esegue action con editor e nodo già risolti
-    }[]
-  }
-
   // tipi di nodo su cui TextAlign è attivo (stessa lista di TiptapEditor.vue)
   const TEXT_ALIGN_TYPES = ['heading', 'paragraph', 'bulletList', 'orderedList', 'listItem']
   const text_align_active = (e: Editor | null, align: string) =>
@@ -316,6 +297,32 @@ export const useCvComponent = defineStore('cv-component', () => {
   }
 
 
+  interface ButtonsGroup {
+    label: string
+    icon: string
+    type: 'select' | 'group' | 'buttons'
+    requires_paragraph?: boolean // true = mostrato solo con un paragrafo selezionato
+    is_selected?: boolean    // rendering: un'opzione del gruppo è attiva
+    selected_icons?: string[] // rendering: icone del toggle (bottone attivo o default del gruppo)
+    selected_class?: string  // rendering: className del primo bottone attivo (es. text-bg-*)
+    buttons: {
+      label: string
+      icons: string[]
+      className?: string
+      action: (editor: Editor | null, node: SheetNode | undefined) => void
+      active?: (editor: Editor | null, node: SheetNode | undefined) => boolean
+      is_active?: boolean   // rendering: il bottone è attivo nel contesto corrente
+      run?: () => void      // rendering: esegue action con editor e nodo già risolti
+      modal_attributes?: Record<string, string> // attributi per aprire un modal
+    }[]
+  }
+
+  interface BoxClass {
+    color: string
+    weight: number
+    directions: {key: string, value: boolean, label: string}[]
+  }
+
   // EDITOR: editor Tiptap attivo, bottoni di formattazione e UI della pagina
   const EDITOR = new class {
     // istanza Tiptap attiva (focus su un paragrafo) per i comandi della bottombar
@@ -336,51 +343,64 @@ export const useCvComponent = defineStore('cv-component', () => {
     // quando è selezionato un paragrafo (coords.length === 3)
     editor_buttons: ButtonsGroup[] = [
       // ELEMENTI SINGOLI
-      {
-        label: 'Elemento', icon: 'bi-trash', type:'buttons',
+      { label: 'Elemento', icon: 'bi-trash', type:'buttons',
         buttons: [
           // nasconde la toolbar dell'editor
-          { label: 'Nascondi toolbar', icon: 'bi-chevron-down',className: 'btn-outline-light',
+          { label: 'Nascondi toolbar', icons: ['bi-chevron-down'], className: 'btn-outline-light',
             action: () => {
               SELECTION.coordinates.value = [] // svuota la selezione
               this.active_editor.value?.commands.blur() // rimuove focus 
             }
           },
           // rimuove il nodo selezionato (qualunque livello: riga, colonna, paragrafo)
-          { label: 'Rimuovi elemento', icon: 'bi-trash',className: 'btn-outline-danger',
+          { label: 'Rimuovi elemento', icons: ['bi-trash'], className: 'btn-outline-danger',
             action: () => { const c = SELECTION.coordinates.value; if (c.length) CV.sheet_delete(...c) }
+          },
+          // gestione bordi
+          { label: 'Bordi', icons: ['bi-border'], className: 'btn-outline-light',
+            modal_attributes: { 'data-bs-toggle': 'modal', 'data-bs-target': '#box-modal' },
+            action: () => this.box_state.value = {key:'border', label:'Bordi'}
+          },
+          // gestione padding
+          { label: 'Rientro', icons: ['bi-app fs-3', 'bi-fullscreen-exit small'], className: 'btn-outline-light',
+            modal_attributes: { 'data-bs-toggle': 'modal', 'data-bs-target': '#box-modal' },
+            action: () => this.box_state.value = {key:'padding', label:'Rientro'}
+          },
+          // gestione margini
+          { label: 'Margini', icons: ['bi-arrows-move fs-3', 'bi-app small'], className: 'btn-outline-light',
+            modal_attributes: { 'data-bs-toggle': 'modal', 'data-bs-target': '#box-modal' },
+            action: () => this.box_state.value = {key:'margin', label:'Margini'}
           },
         ],
       },
       // COLORI
       { label: 'Colori', icon: 'bi-palette', type:'select',
         buttons: SELECTION.colors.map(([label, bg]) => ({
-          label, icon: 'bi-palette', className: bg,
+          label, icons: ['bi-palette'], className: bg,
           action: () => SELECTION.target_color_set(bg),
           active: () => SELECTION.target_color() === bg,
         })),
       },
       // TITOLI
-      {
-        label: 'Titoli', icon: 'bi-type', type:'select', requires_paragraph: true,
+      { label: 'Titoli', icon: 'bi-type', type:'select', requires_paragraph: true,
         buttons: [
-          { label: 'Titolo 1', icon: 'bi-type-h1', action: (e) => e?.chain().focus().toggleHeading({ level: 1 }).run(), active: (e) => !!e && e.isActive('heading', { level: 1 }) },
-          { label: 'Titolo 2', icon: 'bi-type-h2', action: (e) => e?.chain().focus().toggleHeading({ level: 2 }).run(), active: (e) => !!e && e.isActive('heading', { level: 2 }) },
-          { label: 'Titolo 3', icon: 'bi-type-h3', action: (e) => e?.chain().focus().toggleHeading({ level: 3 }).run(), active: (e) => !!e && e.isActive('heading', { level: 3 }) },
-          { label: 'Titolo 4', icon: 'bi-type-h4', action: (e) => e?.chain().focus().toggleHeading({ level: 4 }).run(), active: (e) => !!e && e.isActive('heading', { level: 4 }) },
-          { label: 'Titolo 5', icon: 'bi-type-h5', action: (e) => e?.chain().focus().toggleHeading({ level: 5 }).run(), active: (e) => !!e && e.isActive('heading', { level: 5 }) },
-          { label: 'Titolo 6', icon: 'bi-type-h6', action: (e) => e?.chain().focus().toggleHeading({ level: 6 }).run(), active: (e) => !!e && e.isActive('heading', { level: 6 }) },
-          { label: 'Testo', icon: 'bi-type', action: (e) => e?.chain().focus().setParagraph().run(), active: (e) => !!e && e.isActive('paragraph') },
+          { label: 'Titolo 1', icons: ['bi-type-h1'], action: (e) => e?.chain().focus().toggleHeading({ level: 1 }).run(), active: (e) => !!e && e.isActive('heading', { level: 1 }) },
+          { label: 'Titolo 2', icons: ['bi-type-h2'], action: (e) => e?.chain().focus().toggleHeading({ level: 2 }).run(), active: (e) => !!e && e.isActive('heading', { level: 2 }) },
+          { label: 'Titolo 3', icons: ['bi-type-h3'], action: (e) => e?.chain().focus().toggleHeading({ level: 3 }).run(), active: (e) => !!e && e.isActive('heading', { level: 3 }) },
+          { label: 'Titolo 4', icons: ['bi-type-h4'], action: (e) => e?.chain().focus().toggleHeading({ level: 4 }).run(), active: (e) => !!e && e.isActive('heading', { level: 4 }) },
+          { label: 'Titolo 5', icons: ['bi-type-h5'], action: (e) => e?.chain().focus().toggleHeading({ level: 5 }).run(), active: (e) => !!e && e.isActive('heading', { level: 5 }) },
+          { label: 'Titolo 6', icons: ['bi-type-h6'], action: (e) => e?.chain().focus().toggleHeading({ level: 6 }).run(), active: (e) => !!e && e.isActive('heading', { level: 6 }) },
+          { label: 'Testo', icons: ['bi-type'], action: (e) => e?.chain().focus().setParagraph().run(), active: (e) => !!e && e.isActive('paragraph') },
         ],
       },
       // FORMATTAZIONE
-      { label: 'Formattazione elemento', icon: 'bi-card-heading', type:'select',
+      { label: 'Formattazione elemento', icon: 'bi-card-heading', type:'group',
         buttons: [
-          { label: 'Ombra', icon: 'bi-layers', 
+          { label: 'Ombra', icons: ['bi-back'], 
             action: () => SELECTION.class_toggle('shadow'), 
             active: () => SELECTION.class_has('shadow') 
           },
-          { label: 'Tondo', icon: 'bi-circle',
+          { label: 'Tondo', icons: ['bi-circle'],
             action: () => {
               if (SELECTION.class_has('rounded')) {
                 SELECTION.class_toggle('rounded');
@@ -389,7 +409,7 @@ export const useCvComponent = defineStore('cv-component', () => {
             }, 
             active: () => SELECTION.class_has('rounded-circle') 
           },
-          { label: 'Angoli arrotondati', icon: 'bi-square-fill',
+          { label: 'Angoli arrotondati', icons: ['bi-app'],
             action: () =>{
               if (SELECTION.class_has('rounded-circle')) {
                 SELECTION.class_toggle('rounded-circle');
@@ -397,7 +417,7 @@ export const useCvComponent = defineStore('cv-component', () => {
               SELECTION.class_toggle('rounded');
             }, 
             active: () => SELECTION.class_has('rounded') },
-          { label: 'Opaco', icon: 'bi-circle-half',
+          { label: 'Opaco', icons: ['bi-transparency'],
             action: () => SELECTION.class_toggle('opacity-75'), 
             active: () => SELECTION.class_has('opacity-75') 
           },
@@ -405,51 +425,57 @@ export const useCvComponent = defineStore('cv-component', () => {
       },
       { label: 'Formattazione testo', icon: 'bi-fonts', type:'group', requires_paragraph: true,
         buttons: [
-          { label: 'Grassetto', icon: 'bi-type-bold', action: (e) => e?.chain().focus().toggleBold().run(), active: (e) => !!e && e.isActive('bold') },
-          { label: 'Corsivo', icon: 'bi-type-italic', action: (e) => e?.chain().focus().toggleItalic().run(), active: (e) => !!e && e.isActive('italic') },
-          { label: 'Barrato', icon: 'bi-type-strikethrough', action: (e) => e?.chain().focus().toggleStrike().run(), active: (e) => !!e && e.isActive('strike') },
-          { label: 'Sottolineato', icon: 'bi-type-underline', action: (e) => e?.chain().focus().toggleUnderline().run(), active: (e) => !!e && e.isActive('underline') },
-          { label: 'Monospazio', icon: 'bi-fonts', className:'btn-dark font-monospace', 
+          { label: 'Grassetto', icons: ['bi-type-bold'], action: (e) => e?.chain().focus().toggleBold().run(), active: (e) => !!e && e.isActive('bold') },
+          { label: 'Corsivo', icons: ['bi-type-italic'], action: (e) => e?.chain().focus().toggleItalic().run(), active: (e) => !!e && e.isActive('italic') },
+          { label: 'Barrato', icons: ['bi-type-strikethrough'], action: (e) => e?.chain().focus().toggleStrike().run(), active: (e) => !!e && e.isActive('strike') },
+          { label: 'Sottolineato', icons: ['bi-type-underline'], action: (e) => e?.chain().focus().toggleUnderline().run(), active: (e) => !!e && e.isActive('underline') },
+          { label: 'Monospazio', icons: ['bi-fonts'], className:'btn-dark font-monospace', 
             action: (e) => e?.chain().focus().toggleMark('monospace').run(), 
             active: (e) => !!e && e.isActive('monospace') 
           },
-          { label: 'Piccolo', icon: 'bi-alphabet small',
+          { label: 'Piccolo', icons: ['bi-alphabet small'],
             action: (e) => e?.chain().focus().toggleMark('small').run(),
             active: (e) => !!e && e.isActive('small') 
           },
-          { label: 'Capolettera', icon: 'bi-alphabet lead',
+          { label: 'Capolettera', icons: ['bi-alphabet lead'],
             action: (e) => e?.chain().focus().toggleLead().run(),
             active: (e) => !!e && e.isActive({ lead: true }) 
           },
-          { label: 'Ombra testo', icon: 'bi-shadows',
+          { label: 'Ombra testo', icons: ['bi-shadows'],
             action: (e) => e?.chain().focus().toggleMark('textShadow').run(),
             active: (e) => !!e && e.isActive('textShadow') 
           },
         ],
       },
       // Elenchi
-      { label: 'Elenchi', icon: 'bi-list-ul', type:'group', requires_paragraph: true,
+      { label: 'Elenchi', icon: 'bi-list-ul', type:'select', requires_paragraph: true,
         buttons: [
-          { label: 'Puntato', icon: 'bi-list-ul', action: (e) => e?.chain().focus().toggleBulletList().run(), active: (e) => !!e && e.isActive('bulletList') },
-          { label: 'Numerato', icon: 'bi-list-ol', action: (e) => e?.chain().focus().toggleOrderedList().run(), active: (e) => !!e && e.isActive('orderedList') },
+          { label: 'Puntato', icons: ['bi-list-ul'], 
+            action: (e) => e?.chain().focus().toggleBulletList().run(), 
+            active: (e) => !!e && e.isActive('bulletList') 
+          },
+          { label: 'Numerato', icons: ['bi-list-ol'], 
+            action: (e) => e?.chain().focus().toggleOrderedList().run(), 
+            active: (e) => !!e && e.isActive('orderedList') 
+          },
         ],
       },
       // Allineamento
       { label: 'Allineamento', icon: 'bi-text-left', type:'select', requires_paragraph: true,
         buttons: [
-          { label: 'Allineato a sinistra', icon: 'bi-text-left',
+          { label: 'Allineato a sinistra', icons: ['bi-text-left'],
             action: (e) => e?.chain().focus().toggleTextAlign('left').run(),
             active: (e) => text_align_active(e, 'left')
           },
-          { label: 'Allineato al centro', icon: 'bi-text-center',
+          { label: 'Allineato al centro', icons: ['bi-text-center'],
             action: (e) => e?.chain().focus().toggleTextAlign('center').run(),
             active: (e) => text_align_active(e, 'center')
           },
-          { label: 'Allineato a destra', icon: 'bi-text-right',
+          { label: 'Allineato a destra', icons: ['bi-text-right'],
             action: (e) => e?.chain().focus().toggleTextAlign('right').run(),
             active: (e) => text_align_active(e, 'right')
           },
-          { label: 'Giustificato', icon: 'bi-justify',
+          { label: 'Giustificato', icons: ['bi-justify'],
             action: (e) => e?.chain().focus().toggleTextAlign('justify').run(),
             active: (e) => text_align_active(e, 'justify')
           },
@@ -478,21 +504,16 @@ export const useCvComponent = defineStore('cv-component', () => {
           ...group,
           buttons,
           is_selected: group.type==='group' ? !!active : false,
-          selected_icon: active ? active.icon : group.icon,
+          // icone del toggle: quella del bottone attivo, altrimenti quelle default del gruppo
+          selected_icons: active ? active.icons : [group.icon],
           // className del bottone attivo (es. text-bg-*) → sfondo del toggle
           selected_class: active?.className,
         }
       })
     })
 
-    // flag: durante i click simulati dropdown_close non deve riattivarsi
-    // (i toggle cliccati sparerebbero il dropdown appena aperto)
-    private dropdown_state = false
-
     // chiude i dropdown aperti simulando un click sul loro toggle:
-    // Bootstrap gestisce così classi, aria-expanded e stato interno.
-    // il click è differito (setTimeout): prima Bootstrap apre il nuovo dropdown,
-    // poi i vecchi toggle vengono cliccati e si chiudono
+    private dropdown_state = false
     dropdown_close(e: Event) {
       if (this.dropdown_state) return
       const current = (e.target as HTMLElement).closest('.dropdown')
@@ -505,6 +526,186 @@ export const useCvComponent = defineStore('cv-component', () => {
         toggles.forEach(t => t.click())
         this.dropdown_state = false
       })
+    }
+
+    // BORDI, RIETRI E MARGINI
+    // mostra in ui bordi, margini e rientri
+    // FIX : il nome è appropriato?
+    box_colors =[
+      // {label:'Nessuno', className:''},
+      {label:'primary', className:'text-bg-primary'},
+      {label:'secondary', className:'text-bg-secondary'},
+      {label:'success', className:'text-bg-success'},
+      {label:'danger', className:'text-bg-danger'},
+      {label:'warning', className:'text-bg-warning'},
+      {label:'info', className:'text-bg-info'},
+      {label:'light', className:'text-bg-light'},
+      {label:'dark', className:'text-bg-dark'},
+    ]
+
+    box_state = ref({key:'', label:''})
+    // mostra schematicamente le classi Bootstrap di bordo/margine/padding
+    // del nodo selezionato: direzioni attive, spessore (weight) e colore (solo bordi)
+    box = computed<BoxClass>(() => {
+      const key = this.box_state.value.key
+      const classes = [...SELECTION.target_classes.value]
+      const sides = { top: false, right: false, bottom: false, left: false }
+      let weight = 0
+      let color = ''
+
+      // lato Bootstrap → lati fisici del box (start/end = left/right in LTR)
+      const SIDE_MAP: Record<string, (keyof typeof sides)[]> = {
+        '': ['top','right','bottom','left'],
+        t: ['top'], r: ['right'], b: ['bottom'], l: ['left'],
+        x: ['left','right'], y: ['top','bottom'],
+        s: ['left'], e: ['right'],
+        top: ['top'], right: ['right'], bottom: ['bottom'], left: ['left'],
+        start: ['left'], end: ['right'],
+      }
+
+      if (key === 'border') {
+        for (const cls of classes) {
+          // border, border-top, border-x, border-2 ... (border-0 disattiva il lato)
+          const m = cls.match(/^border(?:-(top|right|bottom|left|x|y|start|end))?(?:-(0|[1-5]))?$/)
+          if (m) {
+            const w = m[2]
+            if (m[1]) {
+              // border-<lato>[-N]: abilita il lato; il suffisso -0 lo disattiva
+              for (const side of SIDE_MAP[m[1]] ?? []) sides[side] = w !== '0'
+              if (w && w !== '0') weight = Math.max(weight, +w)
+              else if (!w) weight = Math.max(weight, 1)
+            } else if (w) {
+              // border-N / border-0: solo spessore, NON abilita i lati
+              weight = w === '0' ? 0 : Math.max(weight, +w)
+            } else {
+              // 'border' da solo: tutti i lati
+              for (const side of SIDE_MAP[''] ?? []) sides[side] = true
+              weight = Math.max(weight, 1)
+            }
+          }
+          // colore: border-primary, border-danger ...
+          if (/^border-(primary|secondary|success|danger|warning|info|light|dark)$/.test(cls)) color = cls
+        }
+      } else if (key === 'margin' || key === 'padding') {
+        // margin: m-3, mx-2, mt-n1, ms-auto ... / padding: p-3, px-2, pt-4, pe-1 ...
+        const re = new RegExp(`^${key === 'margin' ? 'm' : 'p'}([trblxyse]?)(?:-(n?\\d+|auto))?$`)
+        for (const cls of classes) {
+          const m = cls.match(re)
+          if (!m) continue
+          const w = m[2]
+          const zero = w === '0' || w === 'n0'
+          for (const side of SIDE_MAP[m[1] ?? ''] ?? []) sides[side] = !zero
+          if (w && !zero && w !== 'auto') weight = Math.max(weight, Math.abs(+w.replace('n', '-')))
+        }
+      }
+
+      const values = Object.values(sides)
+      const dir = (key: string, value: boolean, label: string) => ({ key, value, label })
+      return {
+        color,
+        weight,
+        directions: [
+          dir('none',  !values.some(Boolean),              'Nessuna'),
+          dir('left',  sides.left,                        'Sinistra'),
+          dir('top',   sides.top,                         'Sopra'),
+          dir('right', sides.right,                       'Destra'),
+          dir('bottom',sides.bottom,                      'Sotto'),
+          dir('all',   values.every(Boolean) && key !== '', 'Tutte'),
+        ],
+      }
+    })
+
+    // regex delle classi della famiglia attiva: per rimuoverle tutte prima di riscrivere
+    private box_family: Record<string, RegExp> = {
+      border: /^border/,
+      margin: /^m[trblxyse]?-(n?\d+|auto)$/,
+      padding: /^p[trblxyse]?-(n?\d+)$/,
+    }
+
+    // genera le classi Bootstrap per lo stato corrente della modale
+    private box_classes = (directions: Record<string, boolean>, weight: number, color = ''): string[] => {
+      const key = this.box_state.value.key
+      const active = (['top', 'right', 'bottom', 'left'] as const).filter(d => directions[d])
+      if (!active.length) return []
+
+      // classi verbose per lato: niente 'border'/'m-3'/'p-1' combinati,
+      // sempre una classe per direzione (border-top, mt-1, ms-1, ps-1 ...)
+      if (key === 'border') {
+        // Bootstrap 5 usa lati logici per i bordi: start/end, non left/right
+        const side: Record<string, string> = { top: 'top', right: 'end', bottom: 'bottom', left: 'start' }
+        const classes = active.map(d => `border-${side[d]}`)
+        if (weight === 0) classes.push('border-0')
+        else if (weight > 1) classes.push(`border-${weight}`)
+        if (color) classes.push(`border-${color}`)
+        return classes
+      }
+
+      // margin | padding: lettera per lato (top→t, right→e, bottom→b, left→s)
+      const prefix = key === 'margin' ? 'm' : 'p'
+      const letter: Record<string, string> = { top: 't', right: 'e', bottom: 'b', left: 's' }
+      return active.map(d => `${prefix}${letter[d]}-${weight}`)
+    }
+
+    // riscrive le classi della famiglia attiva con quelle generate dallo stato
+    box_set = (classes: string[]) => {
+      const node = SELECTION.target_node.value
+      if (!SELECTION.coordinates.value.length || !node) return console.error('Nessun nodo selezionato')
+
+      HISTORY.push_state()
+      const family = this.box_family[this.box_state.value.key] ?? /$.^/
+      const kept = (node.className ?? '').split(/\s+/).filter(c => c && !family.test(c))
+      CV.sheet_update(SELECTION.coordinates.value, 'className', [...kept, ...classes].join(' '))
+    }
+
+    // applica uno stato parziale: weight/color ereditati dalla modale se omessi
+    // (weight 0 → 1: altrimenti il primo click su una direction non produrrebbe nulla)
+    box_apply = (directions: Record<string, boolean>, weight?: number, color?: string) => {
+      const g = this.box.value
+      const w = weight ?? (g.weight || 1)
+      const c = color ?? g.color.replace(/^border-/, '')
+      this.box_set(this.box_classes(directions, w, c))
+    }
+
+    // lati fisici attuali come record (directions è una array: none/all sono pseudo-voci)
+    private box_sides = (): Record<string, boolean> =>
+      Object.fromEntries(
+        this.box.value.directions
+          .filter(d => ['top', 'right', 'bottom', 'left'].includes(d.key))
+          .map(d => [d.key, d.value])
+      )
+
+    box_direction = (key: string) => {
+      if (key === 'all') return this.box_all()
+      if (key === 'none') return this.box_none()
+      const dirs = this.box_sides()
+      this.box_apply({ ...dirs, [key]: !dirs[key] })
+    }
+    box_all = () => this.box_apply({ top: true, right: true, bottom: true, left: true })
+    box_none = () => this.box_apply({ top: false, right: false, bottom: false, left: false })
+    // la famiglia attiva deve avere almeno una classe sul nodo,
+    // altrimenti non c'è nulla da ridimensionare
+    private box_has_family = () => {
+      const node = SELECTION.target_node.value
+      const family = this.box_family[this.box_state.value.key]
+      return !!node && !!family && (node.className ?? '').split(/\s+/).some(c => family.test(c))
+    }
+    private box_no_family = () =>
+      console.error('Nessuna classe', this.box_state.value.key, 'sul nodo selezionato')
+
+    box_weight = (delta: number) => {
+      if (!this.box_has_family()) return this.box_no_family()
+      const g = this.box.value
+      this.box_apply(this.box_sides(), Math.min(5, Math.max(0, g.weight + delta)))
+    }
+    // valore assoluto da input (1-5)
+    box_weight_set = (e: Event) => {
+      if (!this.box_has_family()) return this.box_no_family()
+      const value = Math.min(5, Math.max(0, Math.round(Number((e.target as HTMLInputElement).value)) || 0))
+      this.box_apply(this.box_sides(), value)
+    }
+    box_color = (label: string) => {
+      const g = this.box.value
+      this.box_apply(this.box_sides(), undefined, g.color === `border-${label}` ? '' : label)
     }
   }
 

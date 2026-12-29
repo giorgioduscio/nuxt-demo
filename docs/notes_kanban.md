@@ -13,7 +13,7 @@
 * [1] inserire stile grafico
 * [1] inserire immagine
 * [1] inserire icona
-* [1] inserire linea vericale
+* [1] ui più intuitiva e usabile 
 * [1] modifica il db / browser
 
 ## ❌ Blocked
