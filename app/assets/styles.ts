@@ -103,8 +103,15 @@ function columnsGrid() {
       }
     `;
   }
+
+  const staticGridRoles = `
+  .flexible-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+  }
+  `;
   
-  return cssRules;
+  return cssRules + staticGridRoles;
 }
 
 

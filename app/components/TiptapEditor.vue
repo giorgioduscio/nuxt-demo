@@ -2,7 +2,7 @@
 import { EditorContent, useEditor } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
 import TextAlign from '@tiptap/extension-text-align'
-import { Extension, Mark } from '@tiptap/core'
+import { Extension, Mark, Node, mergeAttributes } from '@tiptap/core'
 import type { Editor, JSONContent } from '@tiptap/core'
 
 // mark inline: formattazioni applicabili a porzioni di testo (come bold)
@@ -58,6 +58,27 @@ declare module '@tiptap/core' {
   }
 }
 
+// nodo inline atomico: icona Bootstrap (<i class="bi bi-...">) inserita dalla modale icone
+const IconNode = Node.create({
+  name: 'icon',
+  inline: true,
+  group: 'inline',
+  atom: true,
+  addAttributes() {
+    return {
+      icon: {
+        default: '',
+        // 'bi-star' → class "bi bi-star"; l'attributo icon non finisce nel DOM
+        parseHTML: el => (el as HTMLElement).className.split(/\s+/).filter(c => c && c !== 'bi').join(' '),
+        renderHTML: () => ({}),
+      },
+    }
+  },
+  parseHTML: () => [{ tag: 'i.bi' }],
+  renderHTML: ({ node, HTMLAttributes }) =>
+    ['i', mergeAttributes(HTMLAttributes, { class: `bi ${node.attrs.icon}` })],
+})
+
 const props = defineProps<{ modelValue?: JSONContent | string, show_toolbar?: boolean }>()
 const emit = defineEmits<{
   'update:modelValue': [value: JSONContent]
@@ -67,7 +88,7 @@ const emit = defineEmits<{
 
 const editor = useEditor({
   content: props.modelValue || '',
-  extensions: [StarterKit, TextAlign.configure({ types: LEAD_TYPES }), Lead, Small, Monospace, TextShadow],
+  extensions: [StarterKit, TextAlign.configure({ types: LEAD_TYPES }), Lead, Small, Monospace, TextShadow, IconNode],
   //@ts-ignore
   immediatelyRender: false, // necessario per SSR/Nuxt
   onUpdate: ({ editor }) => emit('update:modelValue', editor.getJSON()),

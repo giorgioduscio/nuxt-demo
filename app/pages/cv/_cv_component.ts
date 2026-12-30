@@ -1,7 +1,6 @@
 import type { Sheet, SheetNode } from '~~/server/lib/sheet-models.ts'
 import type { Editor } from '@tiptap/core'
-import { ui_addCopyFeedback, ui_copy, ui_download, ui_paste, ui_upload } from '~~/tools/feedbacksUI'
-import { toast } from '~~/tools/feedbacksUI'
+import { ui_copy, ui_download, ui_paste, ui_upload } from '~~/tools/feedbacksUI'
 
 // store della pagina CV: un'unica istanza con 3 aree di responsabilità
 // CV = operazioni sul foglio, SELECTION = elemento selezionato, EDITOR = editor/bottombar, SHARE = copia/incolla
@@ -309,7 +308,7 @@ export const useCvComponent = defineStore('cv-component', () => {
       label: string
       icons: string[]
       className?: string
-      action: (editor: Editor | null, node: SheetNode | undefined) => void
+      action?: (editor: Editor | null, node: SheetNode | undefined) => void
       active?: (editor: Editor | null, node: SheetNode | undefined) => boolean
       is_active?: boolean   // rendering: il bottone è attivo nel contesto corrente
       run?: () => void      // rendering: esegue action con editor e nodo già risolti
@@ -445,6 +444,10 @@ export const useCvComponent = defineStore('cv-component', () => {
             action: (e) => e?.chain().focus().toggleMark('textShadow').run(),
             active: (e) => !!e && e.isActive('textShadow') 
           },
+          // icone bootstrap: apre la modale #icons-modal (inserimento inline nel testo)
+          { label: 'Agg. Icona', icons: ['bi-emoji-wink'], className: 'btn-dark',
+            modal_attributes: { 'data-bs-toggle': 'modal', 'data-bs-target': '#icons-modal' },
+          },
         ],
       },
       // Elenchi
@@ -497,7 +500,7 @@ export const useCvComponent = defineStore('cv-component', () => {
         const buttons = group.buttons.map(b => ({
           ...b,
           is_active: !!b.active?.(e, node),
-          run: () => b.action(e, node),
+          run: () => b.action?.(e, node),
         }))
         const active = buttons.find(b => b.is_active)
         return {
@@ -706,6 +709,20 @@ export const useCvComponent = defineStore('cv-component', () => {
     box_color = (label: string) => {
       const g = this.box.value
       this.box_apply(this.box_sides(), undefined, g.color === `border-${label}` ? '' : label)
+    }
+
+    // inserisce il nodo icon (render <i class="bi ...">) nel punto del cursore
+    // dell'editor attivo, seguito da uno spazio
+    icon_insert = (icon: string) => {
+      const e = this.active_editor.value
+      if (!e || e.isDestroyed) return console.error('Nessun editor attivo')
+      HISTORY.push_state()
+      e.chain().focus()
+        .insertContent([
+          { type: 'icon', attrs: { icon } },
+          { type: 'text', text: ' ' },
+        ])
+        .run()
     }
   }
 

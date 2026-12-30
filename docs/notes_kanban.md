@@ -10,7 +10,6 @@
   - DoD: Test per CRUD CV, validazione dati.
 
 ## 🔄 In Progress (max 2-3)
-* [1] inserire stile grafico
 * [1] inserire immagine
 * [1] inserire icona
 * [1] ui più intuitiva e usabile 
