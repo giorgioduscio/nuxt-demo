@@ -10,9 +10,10 @@
   - DoD: Test per CRUD CV, validazione dati.
 
 ## 🔄 In Progress (max 2-3)
-* [1] inserire immagine
-* [1] inserire icona
+
+* [1] inserire sliders (opacità, ombra, allineamento, tondità)
 * [1] ui più intuitiva e usabile 
+* [1] inserire basi per cv
 * [1] modifica il db / browser
 
 ## ❌ Blocked
@@ -38,3 +39,5 @@ documenti cv
 * Selezione elemento del documento
 * Gestione della condivisione (copia, incolla, download, upload)
 * mini editor per il contenuto
+* inserire icona
+* inserire immagine

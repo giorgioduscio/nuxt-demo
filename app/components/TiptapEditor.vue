@@ -2,6 +2,7 @@
 import { EditorContent, useEditor } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
 import TextAlign from '@tiptap/extension-text-align'
+import Image from '@tiptap/extension-image'
 import { Extension, Mark, Node, mergeAttributes } from '@tiptap/core'
 import type { Editor, JSONContent } from '@tiptap/core'
 
@@ -79,6 +80,20 @@ const IconNode = Node.create({
     ['i', mergeAttributes(HTMLAttributes, { class: `bi ${node.attrs.icon}` })],
 })
 
+// unica estensione immagine: inline (nel testo) con resize via maniglie.
+// ResizableNodeView built-in di Tiptap, proporzioni sempre preservate
+const InlineImage = Image.configure({
+  inline: true,
+  allowBase64: true,
+  resize: {
+    enabled: true,
+    directions: ['right', 'bottom-right'],
+    minWidth: 24,
+    minHeight: 24,
+    alwaysPreserveAspectRatio: true,
+  },
+})
+
 const props = defineProps<{ modelValue?: JSONContent | string, show_toolbar?: boolean }>()
 const emit = defineEmits<{
   'update:modelValue': [value: JSONContent]
@@ -88,7 +103,7 @@ const emit = defineEmits<{
 
 const editor = useEditor({
   content: props.modelValue || '',
-  extensions: [StarterKit, TextAlign.configure({ types: LEAD_TYPES }), Lead, Small, Monospace, TextShadow, IconNode],
+  extensions: [StarterKit, TextAlign.configure({ types: LEAD_TYPES }), Lead, Small, Monospace, TextShadow, IconNode, InlineImage],
   //@ts-ignore
   immediatelyRender: false, // necessario per SSR/Nuxt
   onUpdate: ({ editor }) => emit('update:modelValue', editor.getJSON()),
@@ -128,4 +143,22 @@ watch(() => props.modelValue, (value) => {
   // ombra testo: mark textShadow → span.text-shadow
   :deep(.text-shadow)
     text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.35)
+
+  // immagini: non eccedono la larghezza del paragrafo
+  :deep(img)
+    max-width: 100%
+    height: auto
+
+  // maniglie di resize (ResizableNodeView): quadratini ai bordi
+  :deep([data-resize-handle])
+    width: 10px
+    height: 10px
+    background: #0d6efd
+    border: 1px solid #fff
+    border-radius: 2px
+    z-index: 10
+  :deep([data-resize-handle="right"])
+    cursor: ew-resize
+  :deep([data-resize-handle="bottom-right"])
+    cursor: nwse-resize
 </style>

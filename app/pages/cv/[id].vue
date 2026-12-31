@@ -85,6 +85,9 @@
 <!-- modale inserimento icona -->
 <IconsModal :on_select="(icon) => EDITOR.icon_insert(icon.icon)" />
 
+<!-- modale inserimento immagine -->
+<ImageModal :on_select="(src) => EDITOR.image_insert(src)" />
+
 
 <!-- nessun contenuto -->
 <div v-if="!CV.sheet" class="my-2 mx-auto alert alert-danger"

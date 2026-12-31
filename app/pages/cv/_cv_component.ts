@@ -448,6 +448,10 @@ export const useCvComponent = defineStore('cv-component', () => {
           { label: 'Agg. Icona', icons: ['bi-emoji-wink'], className: 'btn-dark',
             modal_attributes: { 'data-bs-toggle': 'modal', 'data-bs-target': '#icons-modal' },
           },
+          // immagini: apre la modale #image-modal (blocco o inline)
+          { label: 'Agg. Immagine', icons: ['bi-image-alt'], className: 'btn-dark',
+            modal_attributes: { 'data-bs-toggle': 'modal', 'data-bs-target': '#image-modal' },
+          },
         ],
       },
       // Elenchi
@@ -722,6 +726,19 @@ export const useCvComponent = defineStore('cv-component', () => {
           { type: 'icon', attrs: { icon } },
           { type: 'text', text: ' ' },
         ])
+        .run()
+    }
+
+    // IMMAGINI: solo inline (nel testo), con resize. src = dataURL (file)
+    // o URL esterno: nessun upload, il dato vive nel JSON del paragrafo
+    // in memoria e si perde al reload (fase di test)
+    image_insert = (src: string) => {
+      const e = this.active_editor.value
+      if (!e || e.isDestroyed) return console.error('Nessun editor attivo')
+      if (!src) return console.error('Nessuna immagine selezionata')
+      HISTORY.push_state()
+      e.chain().focus()
+        .insertContent({ type: 'image', attrs: { src } })
         .run()
     }
   }
